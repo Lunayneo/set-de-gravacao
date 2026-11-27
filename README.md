@@ -10,7 +10,7 @@ App web para iPhone (PWA) para quem grava vídeos apresentando lugares: carrega 
 3. Abra pelo ícone. Toque em **Carregar roteiro** e cole o texto (ou escolha um `.txt`).
 
 ## Qualidade do vídeo
-Na tela Gravar, toque no selo ⚙ (canto de cima) para escolher resolução (720p, 1080p, 4K), quadros por segundo (30 ou 60) e taxa de bits (5 a 20 Mbps). Padrão: 1080p · 30 fps · 12 Mbps. O selo de fps mostra os quadros reais da câmera.
+Na tela Gravar, toque no selo ⚙ (canto de cima) para escolher resolução (720p, 1080p, 4K), quadros por segundo (30 ou 60) e taxa de bits (5 a 20 Mbps). Padrão: 1080p · 30 fps · 12 Mbps. Quando o iPhone permite, também dá para travar as cores (balanço de branco) e escolher o modo de energia da câmera. O selo de fps mostra os quadros reais da câmera.
 
 ## Formato do roteiro
 ```

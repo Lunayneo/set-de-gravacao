@@ -433,12 +433,14 @@
     return {
       res: RESOLUCOES[v.res] ? v.res : '1080',
       fps: v.fps === 60 ? 60 : 30,
-      mbps: TAXAS.indexOf(v.mbps) >= 0 ? v.mbps : 12
+      mbps: TAXAS.indexOf(v.mbps) >= 0 ? v.mbps : 12,
+      wb: v.wb === 'travado' ? 'travado' : 'auto',
+      eco: v.eco === 'qualidade' || v.eco === 'economia' ? v.eco : 'auto'
     };
   }
   function rotuloQualidade() {
     const q = qualidade();
-    return NOMES_RES[q.res] + ' · ' + q.fps + ' fps · ' + q.mbps + ' Mbps';
+    return NOMES_RES[q.res] + ' · ' + q.fps + ' fps · ' + q.mbps + ' Mbps' + (q.wb === 'travado' ? ' · cores 🔒' : '');
   }
   function decimal(n, c) { return n.toFixed(c).replace('.', ','); }
   function escolherFormato() {
@@ -534,7 +536,18 @@
     const $qual = palco.querySelector('.g-qual-txt');
     const $fps = palco.querySelector('.g-fps');
     $qual.textContent = rotuloQualidade();
-    let painel = null, ajustes = null, capacidades = null, nivelPedido = 0;
+    let painel = null, ajustes = null, capacidades = null, fpsFirme = true;
+
+    // trava o balanço de branco atual (cores não mudam durante a gravação)
+    function travarBranco(tr) {
+      if (destruido || !stream || tr.readyState !== 'live') return;
+      tr.applyConstraints({ whiteBalanceMode: 'manual' }).catch(function () {
+        return tr.applyConstraints({ advanced: [{ whiteBalanceMode: 'manual' }] });
+      }).then(function () {
+        ajustes = tr.getSettings ? tr.getSettings() : ajustes;
+        if (ajustes && ajustes.whiteBalanceMode === 'manual') aviso('Cores travadas');
+      }).catch(function () { aviso('Não consegui travar as cores'); });
+    }
     const $tempo = palco.querySelector('.g-txt');
     const $erro = palco.querySelector('.g-erro');
     const $rec = el.querySelector('[data-p="rec"]');
@@ -563,14 +576,23 @@
       const q = qualidade();
       const wh = RESOLUCOES[q.res];
       const audio = { echoCancellation: true, noiseSuppression: true };
-      const pedidos = [
-        { video: { facingMode: 'user', width: { ideal: wh[0] }, height: { ideal: wh[1] }, frameRate: { min: q.fps, ideal: q.fps } }, audio: audio },
-        { video: { facingMode: 'user', width: { ideal: wh[0] }, height: { ideal: wh[1] }, frameRate: { ideal: q.fps } }, audio: audio },
-        { video: { facingMode: 'user' }, audio: true }
-      ];
+      function vid(extra) {
+        const v = Object.assign({ facingMode: 'user' }, extra);
+        if (q.eco !== 'auto') v.powerEfficient = q.eco === 'economia';
+        return v;
+      }
+      // cada pedido: [restrições, fps garantido?]
+      const pedidos = [];
+      if (q.res === '4k') {
+        pedidos.push([{ video: vid({ width: { min: 3000, ideal: wh[0] }, frameRate: { min: q.fps, ideal: q.fps } }), audio: audio }, true]);
+        pedidos.push([{ video: vid({ height: { min: 3000, ideal: wh[0] }, frameRate: { min: q.fps, ideal: q.fps } }), audio: audio }, true]);
+      }
+      pedidos.push([{ video: vid({ width: { ideal: wh[0] }, height: { ideal: wh[1] }, frameRate: { min: q.fps, ideal: q.fps } }), audio: audio }, true]);
+      pedidos.push([{ video: vid({ width: { ideal: wh[0] }, height: { ideal: wh[1] }, frameRate: { ideal: q.fps } }), audio: audio }, false]);
+      pedidos.push([{ video: { facingMode: 'user' }, audio: true }, false]);
       let nivel = 0;
       function tentar() {
-        return navigator.mediaDevices.getUserMedia(pedidos[nivel]).catch(function (e) {
+        return navigator.mediaDevices.getUserMedia(pedidos[nivel][0]).catch(function (e) {
           const n = e && e.name;
           if (n === 'NotAllowedError' || n === 'SecurityError' || nivel >= pedidos.length - 1) throw e;
           nivel++;
@@ -578,7 +600,7 @@
         });
       }
       tentar().then(function (s) {
-        nivelPedido = nivel;
+        fpsFirme = pedidos[nivel][1];
         if (destruido) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
         stream = s;
         video.srcObject = s;
@@ -589,7 +611,8 @@
         try { capacidades = tr.getCapabilities ? tr.getCapabilities() : null; } catch (e) { capacidades = null; }
         infoCamera = (st.width && st.height ? st.width + '×' + st.height : 'Câmera') + ' · ' +
           (window.MediaRecorder ? extensao(formato).toUpperCase() : 'sem gravador') +
-          (nivel > 0 ? ' · fps não garantido' : '');
+          (fpsFirme ? '' : ' · fps não garantido');
+        if (q.wb === 'travado') setTimeout(function () { travarBranco(tr); }, 1500);
         if (!gravando) $tempo.textContent = infoCamera;
         if (!window.MediaRecorder) mostrarErro('<b>Este iPhone não consegue gravar vídeo pelo navegador.</b>\n\nAtualize o iOS em Ajustes › Geral › Atualização de Software.');
       }).catch(function (e) {
@@ -636,6 +659,14 @@
           grupo('Quadros por segundo', 'fps', [['30', '30 fps'], ['60', '60 fps (teste)']]) +
           grupo('Qualidade da imagem (taxa de bits)', 'mbps', TAXAS.map(function (t) { return [t, t + ' Mbps']; })) +
           '<p class="mini">Cerca de <b>' + mbMin + ' MB por minuto</b> de vídeo. Mais Mbps = menos borrão, arquivo maior.</p>' +
+          (capacidades && capacidades.whiteBalanceMode && capacidades.whiteBalanceMode.indexOf('manual') >= 0
+            ? grupo('Cores (balanço de branco)', 'wb', [['auto', 'Automático'], ['travado', 'Travar cores']]) +
+              '<p class="mini"><b>Travar cores</b>: o iPhone ajusta as cores por 1,5 s e depois trava. Assim a cor da pele não muda no meio da fala. Se mudar de lugar ou de luz, toque em Pronto de novo para recalcular.</p>'
+            : '') +
+          (capacidades && capacidades.powerEfficient
+            ? grupo('Energia da câmera', 'eco', [['auto', 'Automático'], ['qualidade', 'Máxima qualidade'], ['economia', 'Econômico']]) +
+              '<p class="mini"><b>Econômico</b> esquenta menos o iPhone (bom para muitas gravações seguidas). <b>Máxima qualidade</b> usa o melhor modo da câmera.</p>'
+            : '') +
           '<p class="mini">Sugestão: <b>1080p · 30 fps · 12 Mbps</b>. Se travar, teste 720p. As opções "(teste)" podem não funcionar em todo iPhone.</p>' +
           '<h3>O que a câmera informou</h3><pre class="g-diag">' + esc(diagnostico()) + '</pre>' +
           '<div class="fila2"><button class="btn" data-q="copiar">Copiar diagnóstico</button>' +
@@ -651,11 +682,18 @@
         if (k === 'pronto') {
           fecharPainel();
           if (JSON.stringify(qualidade()) !== antes) { ligarCamera(); aviso('Qualidade: ' + rotuloQualidade()); }
+          else if (qualidade().wb === 'travado' && stream) {
+            // recalcula as cores: destrava, espera e trava de novo
+            const tr = stream.getVideoTracks()[0];
+            tr.applyConstraints({ whiteBalanceMode: 'continuous' }).catch(function () {}).then(function () {
+              setTimeout(function () { travarBranco(tr); }, 1500);
+            });
+          }
           return;
         }
         const v = b.getAttribute('data-v');
         S.prefs.video = Object.assign({}, qualidade());
-        S.prefs.video[k] = k === 'res' ? v : parseInt(v, 10);
+        S.prefs.video[k] = (k === 'fps' || k === 'mbps') ? parseInt(v, 10) : v;
         salvarPrefs();
         $qual.textContent = rotuloQualidade();
         desenha();
@@ -668,7 +706,12 @@
       linhas.push('Pedido: ' + rotuloQualidade());
       if (ajustes) {
         linhas.push('Recebido: ' + (ajustes.width || '?') + '×' + (ajustes.height || '?') + ' · ' + (ajustes.frameRate ? decimal(ajustes.frameRate, 1) : '?') + ' fps' +
-          (nivelPedido > 0 ? ' (o iPhone não aceitou travar o fps; usei o modo flexível)' : ' (fps mínimo aceito)'));
+          (fpsFirme ? ' (fps mínimo aceito)' : ' (o iPhone não aceitou travar o fps; usei o modo flexível)'));
+        if (qualidade().res === '4k' && Math.max(ajustes.width || 0, ajustes.height || 0) < 3000) {
+          linhas.push('4K não está disponível pelo Safari neste iPhone; usando a maior resolução que ele entregou.');
+        }
+        if (ajustes.whiteBalanceMode) linhas.push('Cores: ' + (ajustes.whiteBalanceMode === 'manual' ? 'travadas' : 'automáticas'));
+        if (ajustes.powerEfficient !== undefined) linhas.push('Modo econômico: ' + (ajustes.powerEfficient ? 'ligado' : 'desligado'));
       } else linhas.push('Câmera ainda não ligada.');
       if (capacidades) {
         const c = capacidades;
