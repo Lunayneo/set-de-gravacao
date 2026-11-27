@@ -1,0 +1,29 @@
+# Set de gravação
+
+App web para iPhone (PWA) para quem grava vídeos apresentando lugares: carrega um roteiro, mostra a fala como teleprompter e (na etapa 2) grava com a câmera frontal.
+
+**Privacidade:** nenhum roteiro fica neste repositório. O app começa vazio; roteiros, progresso e notas ficam só no aparelho (IndexedDB). Use **Backup** para guardar uma cópia no Arquivos/iCloud.
+
+## Como usar no iPhone
+1. Abra o endereço do app no **Safari**.
+2. Toque em **Compartilhar** → **Adicionar à Tela de Início**.
+3. Abra pelo ícone. Toque em **Carregar roteiro** e cole o texto (ou escolha um `.txt`).
+
+## Formato do roteiro
+```
+# Nome do local
+> Regra de filmagem (uma por linha)
+= Rótulo: valor
+## Rótulo da fala | indicação de imagem
+Texto da fala (uma ou mais linhas, até o próximo marcador)
+- [externa] descrição do take
+- [interna] descrição do take
+```
+- Cada local começa com `# `. Um texto pode ter vários locais.
+- `=` são informações (endereço, horário, preço, como chegar…).
+- Linhas em branco fora das falas são ignoradas.
+
+## Arquivos
+`index.html`, `app.css`, `app.js` (telas), `prompter.js` (teleprompter), `parser.js` (leitor do roteiro), `db.js` (armazenamento), `sw.js` (funciona sem internet), `manifest.webmanifest`, `icons/`.
+Sem build: são arquivos estáticos publicados pelo GitHub Pages (branch `main`, pasta raiz).
+Ao publicar mudanças, troque `VERSAO` em `sw.js`.
