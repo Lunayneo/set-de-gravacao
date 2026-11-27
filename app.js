@@ -60,7 +60,7 @@
   /* ---------- dados ---------- */
   const S = {
     locais: [],
-    prefs: { speedLevel: 3, fontSize: 36, mirror: false, video: { res: '1080', fps: 30, mbps: 12 } },
+    prefs: { speedLevel: 3, fontSize: 36, mirror: false, video: { res: '4k', fps: 30, mbps: 50, v2: true } },
     persistente: null,
     semBanco: false,
     ui: { editando: null, rascunho: {}, confirma: null, areaNova: 'externa', importacao: null, restauracao: null }
@@ -427,7 +427,12 @@
   /* ---------- Gravar (câmera frontal + teleprompter) ---------- */
   const RESOLUCOES = { '720': [1280, 720], '1080': [1920, 1080], '4k': [3840, 2160] };
   const NOMES_RES = { '720': '720p', '1080': '1080p', '4k': '4K' };
-  const TAXAS = [5, 8, 12, 16, 20];
+  const TAXAS = [5, 8, 12, 16, 20, 30, 40, 50];
+  const ATALHOS = {
+    maximo: { res: '4k', fps: 30, mbps: 50 },
+    fluido: { res: '1080', fps: 60, mbps: 30 },
+    leve: { res: '720', fps: 30, mbps: 8 }
+  };
   function qualidade() {
     const v = S.prefs.video || {};
     return {
@@ -435,16 +440,28 @@
       fps: v.fps === 60 ? 60 : 30,
       mbps: TAXAS.indexOf(v.mbps) >= 0 ? v.mbps : 12,
       wb: v.wb === 'travado' ? 'travado' : 'auto',
+      codec: v.codec === 'high' || v.codec === 'hevc' ? v.codec : 'auto',
+      ocultar: v.ocultar === 'sim' ? 'sim' : 'nao',
       eco: v.eco === 'qualidade' || v.eco === 'economia' ? v.eco : 'auto'
     };
   }
   function rotuloQualidade() {
     const q = qualidade();
-    return NOMES_RES[q.res] + ' · ' + q.fps + ' fps · ' + q.mbps + ' Mbps' + (q.wb === 'travado' ? ' · cores 🔒' : '');
+    return NOMES_RES[q.res] + ' · ' + q.fps + ' fps · ' + q.mbps + ' Mbps' + (q.codec === 'high' ? ' · High' : q.codec === 'hevc' ? ' · HEVC' : '') + (q.wb === 'travado' ? ' · cores 🔒' : '');
   }
   function decimal(n, c) { return n.toFixed(c).replace('.', ','); }
-  function escolherFormato() {
+  const CODECS = {
+    high: ['video/mp4;codecs=avc1.640033,mp4a.40.2', 'video/mp4;codecs=avc1.640028,mp4a.40.2'],
+    hevc: ['video/mp4;codecs=hvc1.1.6.L153.B0,mp4a.40.2', 'video/mp4;codecs=hvc1,mp4a.40.2', 'video/mp4;codecs=hev1.1.6.L153.B0,mp4a.40.2']
+  };
+  function codecSuportado(c) {
+    if (!window.MediaRecorder || !MediaRecorder.isTypeSupported || !CODECS[c]) return false;
+    return CODECS[c].some(function (t) { return MediaRecorder.isTypeSupported(t); });
+  }
+  function escolherFormato(codec) {
     if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return '';
+    const preferidos = CODECS[codec] || [];
+    for (let i = 0; i < preferidos.length; i++) if (MediaRecorder.isTypeSupported(preferidos[i])) return preferidos[i];
     const lista = [
       'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
       'video/mp4;codecs=avc1,mp4a',
@@ -496,7 +513,7 @@
     const f = l.falas[idx];
     const idL = encodeURIComponent(l.id);
     const pai = '#local/' + idL + '/falas';
-    const formato = escolherFormato();
+    let formato = escolherFormato(qualidade().codec);
     let stream = null, rec = null, pedacos = [], gravando = false, inicio = 0, timer = 0;
     let previa = null, urlPrevia = null, destruido = false;
 
@@ -536,6 +553,7 @@
     const $qual = palco.querySelector('.g-qual-txt');
     const $fps = palco.querySelector('.g-fps');
     $qual.textContent = rotuloQualidade();
+    el.classList.toggle('sem-imagem', qualidade().ocultar === 'sim');
     let painel = null, ajustes = null, capacidades = null, fpsFirme = true;
 
     // trava o balanço de branco atual (cores não mudam durante a gravação)
@@ -655,6 +673,11 @@
         const mbMin = Math.round(q.mbps * 60 / 8);
         painel.innerHTML = '<div class="g-painel-in">' +
           '<h2>Qualidade do vídeo</h2>' +
+          '<h3>Atalhos</h3><div class="g-opcoes">' +
+            '<button class="btn" data-q="atalho" data-v="maximo">Máximo<br><small>4K · 30 · 50</small></button>' +
+            '<button class="btn" data-q="atalho" data-v="fluido">Fluido<br><small>1080p · 60 · 30</small></button>' +
+            '<button class="btn" data-q="atalho" data-v="leve">Leve<br><small>720p · 30 · 8</small></button>' +
+          '</div>' +
           grupo('Resolução', 'res', [['720', '720p'], ['1080', '1080p'], ['4k', '4K (teste)']]) +
           grupo('Quadros por segundo', 'fps', [['30', '30 fps'], ['60', '60 fps (teste)']]) +
           grupo('Qualidade da imagem (taxa de bits)', 'mbps', TAXAS.map(function (t) { return [t, t + ' Mbps']; })) +
@@ -663,6 +686,12 @@
             ? grupo('Cores (balanço de branco)', 'wb', [['auto', 'Automático'], ['travado', 'Travar cores']]) +
               '<p class="mini"><b>Travar cores</b>: o iPhone ajusta as cores por 1,5 s e depois trava. Assim a cor da pele não muda no meio da fala. Se mudar de lugar ou de luz, toque em Pronto de novo para recalcular.</p>'
             : '') +
+          grupo('Formato do arquivo', 'codec', [['auto', 'Automático']].concat(
+            codecSuportado('high') ? [['high', 'H.264 High']] : [],
+            codecSuportado('hevc') ? [['hevc', 'HEVC (teste)']] : [])) +
+          '<p class="mini"><b>H.264 High</b> e <b>HEVC</b> guardam mais detalhe com os mesmos Mbps. Se a gravação falhar, volte para Automático.</p>' +
+          grupo('Imagem durante a gravação', 'ocultar', [['nao', 'Mostrar'], ['sim', 'Esconder (mais leve)']]) +
+          '<p class="mini"><b>Esconder</b>: enquanto grava, a tela mostra só o texto. O iPhone não precisa desenhar a imagem da câmera e sobra força para gravar. Ajuste o enquadramento antes de tocar no REC.</p>' +
           (capacidades && capacidades.powerEfficient
             ? grupo('Energia da câmera', 'eco', [['auto', 'Automático'], ['qualidade', 'Máxima qualidade'], ['economia', 'Econômico']]) +
               '<p class="mini"><b>Econômico</b> esquenta menos o iPhone (bom para muitas gravações seguidas). <b>Máxima qualidade</b> usa o melhor modo da câmera.</p>'
@@ -692,8 +721,11 @@
           return;
         }
         const v = b.getAttribute('data-v');
-        S.prefs.video = Object.assign({}, qualidade());
-        S.prefs.video[k] = (k === 'fps' || k === 'mbps') ? parseInt(v, 10) : v;
+        S.prefs.video = Object.assign({}, S.prefs.video || {}, qualidade());
+        if (k === 'atalho') Object.assign(S.prefs.video, ATALHOS[v]);
+        else S.prefs.video[k] = (k === 'fps' || k === 'mbps') ? parseInt(v, 10) : v;
+        formato = escolherFormato(qualidade().codec);
+        el.classList.toggle('sem-imagem', qualidade().ocultar === 'sim');
         salvarPrefs();
         $qual.textContent = rotuloQualidade();
         desenha();
@@ -762,6 +794,11 @@
       }
       rec.ondataavailable = function (e) { if (e.data && e.data.size) pedacos.push(e.data); };
       rec.onstop = aoParar;
+      rec.onerror = function (ev) {
+        const n = ev && ev.error && ev.error.name;
+        aviso('Erro na gravação' + (n ? ' (' + n + ')' : ''));
+        if (qualidade().codec !== 'auto') mostrarErro('<b>A gravação falhou com o formato escolhido.</b>\n\nToque no ⚙ e escolha <b>Formato do arquivo: Automático</b>.');
+      };
       try { rec.start(); } catch (e) {
         rec = null; pr.pausar(); setas(false);
         mostrarErro('<b>Não consegui começar a gravar</b> (' + esc(e.name || 'erro') + ').');
@@ -1261,6 +1298,11 @@
   }).then(function (r) {
     S.locais = (r[0] || []).map(normalizaLocal).sort(function (a, b) { return a.createdAt - b.createdAt; });
     if (r[1]) Object.assign(S.prefs, r[1]);
+    // atualização: passa a usar o máximo do iPhone (4K · 50 Mbps), uma única vez
+    if (!S.prefs.video || !S.prefs.video.v2) {
+      S.prefs.video = Object.assign({}, S.prefs.video || {}, { res: '4k', fps: 30, mbps: 50, v2: true });
+      salvarPrefs();
+    }
   }).catch(function () {
     S.semBanco = true;
   }).then(function () {

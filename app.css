@@ -363,3 +363,12 @@ textarea { resize: vertical; line-height: 1.4; }
 .g-opcoes { display: flex; flex-wrap: wrap; gap: 8px; }
 .g-opcoes .btn { width: auto; flex: 1 1 28%; margin: 0; font-size: 16px; padding: 8px; }
 .g-diag { white-space: pre-wrap; font-size: 13px; background: #15161a; border-radius: 10px; padding: 10px; color: var(--suave); }
+
+/* imagem escondida durante a gravação (mais leve) */
+.prompter.gravando.sem-imagem .p-camera { visibility: hidden; }
+.prompter.gravando.sem-imagem .p-palco::after {
+  content: 'Imagem escondida para gravar mais leve';
+  position: absolute; left: 0; right: 0; bottom: 10px; text-align: center;
+  font-size: 13px; color: var(--suave); pointer-events: none;
+}
+.g-opcoes .btn small { font-size: 12px; font-weight: 700; opacity: .8; }
