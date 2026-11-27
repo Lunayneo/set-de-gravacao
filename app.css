@@ -281,8 +281,7 @@ textarea { resize: vertical; line-height: 1.4; }
 }
 .prompter.gravar .p-palco { z-index: 1; }
 .prompter.gravar .p-controles {
-  background: rgba(0, 0, 0, 0.55);
-  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  background: rgba(0, 0, 0, 0.72);
   border-top-color: rgba(255, 255, 255, 0.15);
 }
 .prompter.gravar .p-btn { background: rgba(31, 32, 36, 0.85); }
@@ -290,7 +289,6 @@ textarea { resize: vertical; line-height: 1.4; }
   display: block; position: absolute; left: 0; right: 0; top: 0; pointer-events: none;
   background: linear-gradient(rgba(0,0,0,.62) 0, rgba(0,0,0,.62) 80%, rgba(0,0,0,0) 100%);
 }
-.prompter.gravar .p-conteudo { text-shadow: 0 2px 6px rgba(0,0,0,.9); }
 .prompter.gravar .p-linha2 { grid-template-columns: 76px 1fr 76px; }
 .p-rec-caixa { display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .p-rec {
@@ -333,3 +331,35 @@ textarea { resize: vertical; line-height: 1.4; }
 .g-previa-botoes .btn { margin: 8px 0 0; }
 .g-previa-botoes .fila2 .btn { margin: 0; }
 .btn.perigo.confirmar { background: var(--rec); color: #fff; border-color: var(--rec); }
+
+/* qualidade e medidor de fps */
+.g-qual {
+  position: absolute; top: 8px; left: 10px; z-index: 3;
+  min-height: 36px; padding: 4px 12px; border-radius: 20px;
+  background: rgba(0,0,0,.65); color: #fff; border: 2px solid rgba(255,255,255,.25);
+  font: inherit; font-size: 13px; font-weight: 800; touch-action: manipulation; cursor: pointer;
+}
+.g-qual::after { content: ''; position: absolute; inset: -6px; }
+.prompter.gravando .g-qual, .prompter.rodando .g-qual { display: none; }
+.g-tempo { top: 8px; }
+.g-fps {
+  position: absolute; top: 48px; right: 10px; z-index: 3; pointer-events: none;
+  background: rgba(0,0,0,.65); border-radius: 20px; padding: 3px 10px;
+  font-weight: 800; font-size: 14px;
+}
+.g-fps[hidden] { display: none; }
+.g-fps.bom { color: #5fe08a; }
+.g-fps.medio { color: var(--amarelo); }
+.g-fps.ruim { color: #ff6b60; }
+.g-previa-info { margin: -4px 0 8px; }
+.g-previa-info.ruim { color: #ff8a80; font-weight: 800; }
+.g-painel {
+  position: fixed; top: 0; bottom: 0; left: 0; right: 0; z-index: 60;
+  max-width: 520px; margin: 0 auto; background: rgba(0,0,0,.97);
+  overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: calc(14px + var(--sup)) calc(14px + var(--dir)) calc(16px + var(--inf)) calc(14px + var(--esq));
+}
+.g-painel h3 { font-size: 17px; color: var(--amarelo); margin: 16px 0 6px; }
+.g-opcoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.g-opcoes .btn { width: auto; flex: 1 1 28%; margin: 0; font-size: 16px; padding: 8px; }
+.g-diag { white-space: pre-wrap; font-size: 13px; background: #15161a; border-radius: 10px; padding: 10px; color: var(--suave); }
