@@ -273,3 +273,63 @@ textarea { resize: vertical; line-height: 1.4; }
 .p-sub { font-size: 13px; font-weight: 700; opacity: 0.9; }
 .p-linha3 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .p-linha3 .p-btn { font-size: 16px; }
+
+/* ---------- Gravar ---------- */
+.p-camera {
+  position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+  object-fit: cover; transform: scaleX(-1); z-index: 0; background: #000;
+}
+.prompter.gravar .p-palco { z-index: 1; }
+.prompter.gravar .p-controles {
+  background: rgba(0, 0, 0, 0.55);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  border-top-color: rgba(255, 255, 255, 0.15);
+}
+.prompter.gravar .p-btn { background: rgba(31, 32, 36, 0.85); }
+.prompter.gravar .p-faixa {
+  display: block; position: absolute; left: 0; right: 0; top: 0; pointer-events: none;
+  background: linear-gradient(rgba(0,0,0,.62) 0, rgba(0,0,0,.62) 80%, rgba(0,0,0,0) 100%);
+}
+.prompter.gravar .p-conteudo { text-shadow: 0 2px 6px rgba(0,0,0,.9); }
+.prompter.gravar .p-linha2 { grid-template-columns: 76px 1fr 76px; }
+.p-rec-caixa { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.p-rec {
+  -webkit-appearance: none; appearance: none;
+  width: 82px; height: 82px; border-radius: 50%; padding: 0;
+  border: 5px solid #fff; background: rgba(0,0,0,.35);
+  display: flex; align-items: center; justify-content: center;
+  touch-action: manipulation; cursor: pointer;
+}
+.p-rec:active { transform: scale(0.95); }
+.p-rec-icone { width: 58px; height: 58px; border-radius: 50%; background: var(--rec); transition: all .2s; }
+.prompter.rodando:not(.gravando) .p-rec-icone { opacity: 0.55; }
+.prompter.gravando .p-rec-icone { width: 32px; height: 32px; border-radius: 8px; }
+.g-tempo {
+  position: absolute; top: 8px; right: 10px; z-index: 3; pointer-events: none;
+  display: flex; align-items: center; gap: 8px;
+  background: rgba(0,0,0,.6); border-radius: 20px; padding: 4px 12px;
+  font-weight: 800; font-size: 14px; color: #fff;
+}
+.g-ponto { width: 12px; height: 12px; border-radius: 50%; background: #777; flex: none; }
+.prompter.gravando .g-tempo { font-size: 20px; background: rgba(0,0,0,.7); }
+.prompter.gravando .g-ponto { background: var(--rec); animation: pisca 1s infinite; }
+.g-erro {
+  position: absolute; left: 12px; right: 12px; top: 50px; z-index: 4;
+  background: #1b1c20; border: 2px solid var(--rec); border-radius: 14px;
+  padding: 16px; font-size: 17px; line-height: 1.4;
+  max-height: calc(100% - 60px); overflow-y: auto; touch-action: pan-y;
+}
+.g-erro[hidden] { display: none; }
+.g-erro-txt { white-space: pre-line; }
+.g-previa {
+  position: fixed; top: 0; bottom: 0; left: 0; right: 0; z-index: 50;
+  max-width: 520px; margin: 0 auto; background: #000;
+  display: flex; flex-direction: column;
+  padding: calc(10px + var(--sup)) calc(14px + var(--dir)) calc(12px + var(--inf)) calc(14px + var(--esq));
+}
+.g-previa-cab { font-size: 18px; margin-bottom: 8px; }
+.g-previa-video { flex: 1 1 auto; min-height: 0; width: 100%; background: #111; border-radius: 12px; object-fit: contain; }
+.g-previa-botoes .fila2 { margin-top: 8px; }
+.g-previa-botoes .btn { margin: 8px 0 0; }
+.g-previa-botoes .fila2 .btn { margin: 0; }
+.btn.perigo.confirmar { background: var(--rec); color: #fff; border-color: var(--rec); }

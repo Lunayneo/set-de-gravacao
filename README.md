@@ -1,6 +1,6 @@
 # Set de gravação
 
-App web para iPhone (PWA) para quem grava vídeos apresentando lugares: carrega um roteiro, mostra a fala como teleprompter e (na etapa 2) grava com a câmera frontal.
+App web para iPhone (PWA) para quem grava vídeos apresentando lugares: carrega um roteiro, mostra a fala como teleprompter e grava com a câmera frontal.
 
 **Privacidade:** nenhum roteiro fica neste repositório. O app começa vazio; roteiros, progresso e notas ficam só no aparelho (IndexedDB). Use **Backup** para guardar uma cópia no Arquivos/iCloud.
 

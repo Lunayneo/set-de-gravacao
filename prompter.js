@@ -43,7 +43,7 @@
           '<div class="p-linha2">' +
             '<button class="p-btn p-mais" data-p="devagar" aria-label="Mais devagar">−</button>' +
             (opts.centro === 'rec'
-              ? '<button class="p-rec" data-p="rec" aria-label="Gravar"><span class="p-rec-bola"></span><span class="p-sub p-vel"></span></button>'
+              ? '<div class="p-rec-caixa"><button class="p-rec" data-p="rec" aria-label="Gravar"><span class="p-rec-icone"></span></button><span class="p-sub p-vel"></span></div>'
               : '<button class="p-btn p-rolar" data-p="rolar"><span class="p-rolar-txt"></span><span class="p-sub p-vel"></span></button>') +
             '<button class="p-btn p-mais" data-p="rapido" aria-label="Mais rápido">+</button>' +
           '</div>' +
@@ -63,7 +63,7 @@
     const linha = el.querySelector('.p-linha');
     const faixa = el.querySelector('.p-faixa');
     const contagem = el.querySelector('.p-contagem');
-    if (opts.fundo) palco.insertBefore(opts.fundo, palco.firstChild);
+    if (opts.fundo) el.insertBefore(opts.fundo, el.firstChild);
 
     function q(p) { return el.querySelector('[data-p="' + p + '"]'); }
 
@@ -86,6 +86,7 @@
       faixa.style.top = '0px';
       conteudo.style.paddingTop = (linhaY + 6) + 'px';
       conteudo.style.fontSize = prefs.fontSize + 'px';
+      faixa.style.height = Math.min(h, linhaY + prefs.fontSize * 1.35 * 4 + 30) + 'px';
       maxPos = texto.offsetHeight + 6 + prefs.fontSize * 0.4;
       if (pos > maxPos) pos = maxPos;
       aplica();
@@ -218,9 +219,9 @@
     function fimToque() {
       if (toqueY === null) return;
       toqueY = null;
-      if (!moveu && (estado === 'rolando' || estado === 'contagem')) {
-        if (opts.aoTocarTexto) opts.aoTocarTexto(); else pausar();
-      }
+      if (moveu) return;
+      if (opts.aoTocarTexto) opts.aoTocarTexto();
+      else if (estado === 'rolando' || estado === 'contagem') pausar();
     }
     palco.addEventListener('pointerdown', inicioToque);
     palco.addEventListener('pointermove', moveToque);
@@ -238,6 +239,7 @@
       contar: contar,
       comecarRolagem: comecarRolagem,
       pausar: pausar,
+      inicio: function () { parar(); pos = 0; estado = 'parado'; aplica(); atualiza(); },
       estado: function () { return estado; },
       elemento: el,
       destruir: function () {

@@ -424,14 +424,315 @@
     limpeza = function () { pr.destruir(); Tela.soltar(); };
   }
 
+  /* ---------- Gravar (câmera frontal + teleprompter) ---------- */
+  function escolherFormato() {
+    if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return '';
+    const lista = [
+      'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+      'video/mp4;codecs=avc1,mp4a',
+      'video/mp4;codecs=h264,aac',
+      'video/mp4',
+      'video/webm;codecs=vp9,opus',
+      'video/webm;codecs=vp8,opus',
+      'video/webm'
+    ];
+    for (let i = 0; i < lista.length; i++) if (MediaRecorder.isTypeSupported(lista[i])) return lista[i];
+    return '';
+  }
+  function extensao(mime) {
+    const m = (mime || '').toLowerCase();
+    if (m.indexOf('webm') >= 0) return 'webm';
+    if (m.indexOf('quicktime') >= 0) return 'mov';
+    return 'mp4';
+  }
+  function nomeArquivo(s) {
+    return s.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 120);
+  }
+  function relogio(seg) {
+    const m = Math.floor(seg / 60), s = seg % 60;
+    return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  }
+  function mensagemErroCamera(e) {
+    const n = e && e.name;
+    if (n === 'NotAllowedError' || n === 'SecurityError' || n === 'PermissionDeniedError') {
+      return '<b>O app não recebeu permissão para usar a câmera ou o microfone.</b>\n\n' +
+        'Para liberar no iPhone:\n' +
+        '1. Abra o app <b>Ajustes</b> › <b>Safari</b> › <b>Câmera</b> e escolha <b>Permitir</b> (ou Perguntar).\n' +
+        '2. Em <b>Ajustes</b> › <b>Safari</b> › <b>Microfone</b>, faça o mesmo.\n' +
+        '3. Volte aqui e toque em <b>Tentar de novo</b>.\n\n' +
+        'No Safari também dá para tocar em <b>aA</b> (na barra de endereço) › <b>Ajustes do Site</b> › Câmera e Microfone › Permitir.';
+    }
+    if (n === 'NotFoundError' || n === 'OverconstrainedError' || n === 'DevicesNotFoundError') {
+      return '<b>Não encontrei a câmera frontal ou o microfone.</b>\n\nToque em Tentar de novo.';
+    }
+    if (n === 'NotReadableError' || n === 'AbortError' || n === 'TrackStartError') {
+      return '<b>A câmera está sendo usada por outro app</b> (Câmera, FaceTime, ligação…).\n\nFeche o outro app e toque em Tentar de novo.';
+    }
+    return '<b>Não consegui ligar a câmera</b>' + (n ? ' (' + esc(n) + ')' : '') + '.\n\nToque em Tentar de novo. Se continuar, feche o app e abra de novo.';
+  }
+
   function telaGravar(r) {
     const l = acharLocal(r.id);
-    if (!l) { trocar('#inicio'); return; }
-    const pai = '#local/' + encodeURIComponent(l.id) + '/falas';
-    $app.innerHTML = '<div class="em-breve">' + claquete() +
-      '<h1>Gravar</h1><p>A tela de gravação com a câmera chega na <b>Etapa 2</b>.</p>' +
-      '<p>Por enquanto, use <b>Ensaiar</b> para testar o teleprompter.</p>' +
-      '<button class="btn" data-act="voltar" data-h="' + pai + '">← Voltar</button></div>';
+    if (!l || !l.falas.length) { trocar('#inicio'); return; }
+    const idx = Math.max(0, Math.min(l.falas.length - 1, parseInt(r.extra, 10) || 0));
+    const f = l.falas[idx];
+    const idL = encodeURIComponent(l.id);
+    const pai = '#local/' + idL + '/falas';
+    const formato = escolherFormato();
+    let stream = null, rec = null, pedacos = [], gravando = false, inicio = 0, timer = 0;
+    let previa = null, urlPrevia = null, destruido = false;
+
+    const video = document.createElement('video');
+    video.className = 'p-camera';
+    video.muted = true; video.defaultMuted = true;
+    video.setAttribute('muted', ''); video.setAttribute('playsinline', ''); video.setAttribute('autoplay', '');
+
+    $app.innerHTML = '';
+    Tela.pedir();
+    const pr = Prompter.montar($app, {
+      text: f.text,
+      titulo: f.label + ' (' + (idx + 1) + '/' + l.falas.length + ')',
+      temAnterior: idx > 0,
+      temProxima: idx < l.falas.length - 1,
+      prefs: S.prefs,
+      salvarPrefs: salvarPrefs,
+      aoSair: function () {
+        if (gravando) { pararGravacao(); return; }
+        voltarPara(pai);
+      },
+      aoAnterior: function () { if (!gravando) trocar('#gravar/' + idL + '/' + (idx - 1)); },
+      aoProxima: function () { if (!gravando) trocar('#gravar/' + idL + '/' + (idx + 1)); },
+      copiar: function () { copiarTexto(f.text); },
+      centro: 'rec',
+      fundo: video,
+      aoRec: tocarRec,
+      aoTocarTexto: tocarTexto
+    });
+    const el = pr.elemento;
+    const palco = el.querySelector('.p-palco');
+    palco.insertAdjacentHTML('beforeend',
+      '<div class="g-tempo"><span class="g-ponto"></span><span class="g-txt">Ligando câmera…</span></div>' +
+      '<div class="g-erro" hidden></div>');
+    const $tempo = palco.querySelector('.g-txt');
+    const $erro = palco.querySelector('.g-erro');
+    const $rec = el.querySelector('[data-p="rec"]');
+    const btAnt = el.querySelector('[data-p="anterior"]');
+    const btProx = el.querySelector('[data-p="proxima"]');
+    let infoCamera = '';
+
+    function mostrarErro(html) {
+      $erro.innerHTML = '<div class="g-erro-txt">' + html + '</div><button class="btn amarelo" data-g="tentar">Tentar de novo</button>';
+      $erro.hidden = false;
+      $tempo.textContent = 'Câmera desligada';
+    }
+    function pararCamera() {
+      if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+      stream = null;
+      video.srcObject = null;
+    }
+    function ligarCamera() {
+      $erro.hidden = true;
+      $tempo.textContent = 'Ligando câmera…';
+      if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        mostrarErro('<b>Este navegador não liberou a câmera.</b>\n\nAbra o app pelo Safari (endereço com https) ou pelo ícone na Tela de Início.');
+        return;
+      }
+      pararCamera();
+      navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
+        audio: { echoCancellation: true, noiseSuppression: true }
+      }).then(function (s) {
+        if (destruido) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
+        stream = s;
+        video.srcObject = s;
+        const p = video.play(); if (p && p.catch) p.catch(function () {});
+        const st = s.getVideoTracks()[0].getSettings ? s.getVideoTracks()[0].getSettings() : {};
+        infoCamera = (st.width && st.height ? st.width + '×' + st.height : 'Câmera') + ' · ' +
+          (window.MediaRecorder ? extensao(formato).toUpperCase() : 'sem gravador');
+        if (!gravando) $tempo.textContent = infoCamera;
+        if (!window.MediaRecorder) mostrarErro('<b>Este iPhone não consegue gravar vídeo pelo navegador.</b>\n\nAtualize o iOS em Ajustes › Geral › Atualização de Software.');
+      }).catch(function (e) {
+        if (!destruido) mostrarErro(mensagemErroCamera(e));
+      });
+    }
+
+    function tick() {
+      $tempo.textContent = 'REC ' + relogio(Math.floor((Date.now() - inicio) / 1000));
+    }
+    function setas(bloquear) {
+      btAnt.disabled = bloquear || idx <= 0;
+      btProx.disabled = bloquear || idx >= l.falas.length - 1;
+    }
+
+    function tocarRec() {
+      if (previa) return;
+      if (gravando) { pararGravacao(); return; }
+      if (pr.estado() === 'contagem') { pr.pausar(); setas(false); return; }
+      if (!stream || stream.getVideoTracks()[0].readyState === 'ended') { ligarCamera(); aviso('Ligando a câmera… toque no REC de novo.'); return; }
+      if (!window.MediaRecorder) { aviso('Este aparelho não grava pelo navegador.'); return; }
+      pr.inicio();
+      setas(true);
+      pr.contar(comecarGravacao);
+    }
+
+    function comecarGravacao() {
+      if (destruido || !stream) { setas(false); return; }
+      pedacos = [];
+      try {
+        rec = formato ? new MediaRecorder(stream, { mimeType: formato, videoBitsPerSecond: 8000000 }) : new MediaRecorder(stream);
+      } catch (e) {
+        try { rec = new MediaRecorder(stream); } catch (e2) {
+          rec = null; pr.pausar(); setas(false);
+          mostrarErro('<b>Não consegui começar a gravar</b> (' + esc(e2.name || 'erro') + ').\n\nToque em Tentar de novo.');
+          return;
+        }
+      }
+      rec.ondataavailable = function (e) { if (e.data && e.data.size) pedacos.push(e.data); };
+      rec.onstop = aoParar;
+      try { rec.start(); } catch (e) {
+        rec = null; pr.pausar(); setas(false);
+        mostrarErro('<b>Não consegui começar a gravar</b> (' + esc(e.name || 'erro') + ').');
+        return;
+      }
+      gravando = true;
+      inicio = Date.now();
+      el.classList.add('gravando');
+      $rec.setAttribute('aria-label', 'Parar gravação');
+      tick();
+      timer = setInterval(tick, 250);
+      pr.comecarRolagem();
+    }
+
+    function pararGravacao() {
+      if (!gravando) return;
+      gravando = false;
+      clearInterval(timer); timer = 0;
+      el.classList.remove('gravando');
+      $rec.setAttribute('aria-label', 'Gravar');
+      pr.pausar();
+      setas(false);
+      $tempo.textContent = infoCamera;
+      try { if (rec && rec.state !== 'inactive') rec.stop(); } catch (e) { /* nada */ }
+    }
+
+    function aoParar() {
+      const r2 = rec; rec = null;
+      if (destruido) { pedacos = []; return; }
+      const mime = (r2 && r2.mimeType) || formato || (pedacos[0] && pedacos[0].type) || 'video/mp4';
+      const blob = new Blob(pedacos, { type: mime });
+      const dur = Math.max(0, Math.round((Date.now() - inicio) / 1000));
+      pedacos = [];
+      if (!blob.size) { aviso('A gravação ficou vazia. Tente de novo.'); return; }
+      f.attempts++;
+      salvarLocal(l);
+      mostrarPrevia(blob, mime, f.attempts, dur);
+    }
+
+    function tocarTexto() {
+      const est = pr.estado();
+      if (gravando) {
+        if (est === 'rolando') pr.pausar();
+        else if (est === 'parado') pr.comecarRolagem();
+      } else if (est === 'contagem') { pr.pausar(); setas(false); }
+      else if (est === 'rolando') pr.pausar();
+    }
+
+    function mostrarPrevia(blob, mime, n, dur) {
+      const base = mime.split(';')[0] || 'video/mp4';
+      const nome = nomeArquivo(l.name + ' - ' + f.label + ' - tentativa ' + n) + '.' + extensao(base);
+      const arquivo = new File([blob], nome, { type: base });
+      urlPrevia = URL.createObjectURL(blob);
+      let salvo = false, confirmar = false;
+      previa = document.createElement('div');
+      previa.className = 'g-previa';
+      previa.innerHTML =
+        '<div class="g-previa-cab"><b>Tentativa ' + n + '</b> · ' + esc(f.label) + ' <span class="mini">(' + relogio(dur) + ')</span></div>' +
+        '<video class="g-previa-video" src="' + urlPrevia + '" controls playsinline></video>' +
+        '<div class="g-previa-botoes">' +
+          '<button class="btn amarelo" data-g="salvar">⬇ Salvar no Fotos</button>' +
+          '<div class="g-link"></div>' +
+          '<div class="fila2">' +
+            '<button class="btn estrela" data-g="boa">★ Ficou boa</button>' +
+            '<button class="btn gravado" data-g="feita">Fala gravada</button>' +
+          '</div>' +
+          '<button class="btn perigo" data-g="descartar">Descartar</button>' +
+        '</div>';
+      $app.appendChild(previa);
+      const $boa = previa.querySelector('[data-g="boa"]');
+      const $feita = previa.querySelector('[data-g="feita"]');
+      const $desc = previa.querySelector('[data-g="descartar"]');
+      function pinta() {
+        $boa.classList.toggle('ativo', f.best === n);
+        $boa.textContent = f.best === n ? '★ Melhor: nº ' + n : '★ Ficou boa';
+        $feita.classList.toggle('ativo', !!f.done);
+        $feita.textContent = f.done ? '✔ Fala gravada' : 'Fala gravada';
+        $desc.textContent = salvo ? 'Fechar' : (confirmar ? 'Toque de novo para descartar' : 'Descartar');
+        $desc.classList.toggle('confirmar', confirmar && !salvo);
+      }
+      pinta();
+      function baixar() {
+        previa.querySelector('.g-link').innerHTML =
+          '<a class="btn" href="' + urlPrevia + '" download="' + esc(nome) + '">Baixar o vídeo</a>' +
+          '<p class="mini">Depois de baixar, abra o app Arquivos › Downloads, toque no vídeo › Compartilhar › Salvar Vídeo.</p>';
+      }
+      previa.addEventListener('click', function (e) {
+        const b = e.target.closest('[data-g]');
+        if (!b) return;
+        const g = b.getAttribute('data-g');
+        if (g === 'salvar') {
+          if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
+            navigator.share({ files: [arquivo] }).then(function () {
+              salvo = true; confirmar = false; pinta(); aviso('Vídeo enviado!');
+            }, function (err) {
+              if (!err || err.name !== 'AbortError') baixar();
+            });
+          } else baixar();
+        } else if (g === 'boa') {
+          f.best = f.best === n ? null : n; salvarLocal(l); pinta();
+        } else if (g === 'feita') {
+          f.done = !f.done; salvarLocal(l); pinta();
+        } else if (g === 'descartar') {
+          if (salvo || confirmar) { fecharPrevia(); return; }
+          confirmar = true; pinta();
+          setTimeout(function () { if (previa && confirmar) { confirmar = false; pinta(); } }, 4000);
+        }
+      });
+    }
+
+    function fecharPrevia() {
+      if (previa) { const v = previa.querySelector('video'); if (v) { v.pause(); v.removeAttribute('src'); v.load(); } previa.remove(); }
+      previa = null;
+      if (urlPrevia) { URL.revokeObjectURL(urlPrevia); urlPrevia = null; }
+    }
+
+    function cliqueErro(e) {
+      const b = e.target.closest('[data-g="tentar"]');
+      if (b) ligarCamera();
+    }
+    palco.addEventListener('click', cliqueErro);
+
+    function visivel() {
+      if (destruido) return;
+      if (document.visibilityState === 'hidden') {
+        if (gravando) pararGravacao();
+      } else if (!stream || stream.getVideoTracks()[0].readyState === 'ended') ligarCamera();
+      else { const p = video.play(); if (p && p.catch) p.catch(function () {}); }
+    }
+    document.addEventListener('visibilitychange', visivel);
+
+    ligarCamera();
+
+    limpeza = function () {
+      destruido = true;
+      document.removeEventListener('visibilitychange', visivel);
+      clearInterval(timer);
+      if (rec) { rec.onstop = null; try { if (rec.state !== 'inactive') rec.stop(); } catch (e) { /* nada */ } rec = null; }
+      gravando = false;
+      pararCamera();
+      fecharPrevia();
+      pr.destruir();
+      Tela.soltar();
+    };
   }
 
   /* ---------- Carregar roteiro ---------- */
