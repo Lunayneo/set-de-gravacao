@@ -1,4 +1,4 @@
-/* Teleprompter: texto no alto, linha de leitura a ~9% (perto da câmera), controles embaixo. */
+/* Teleprompter: linha de leitura no meio da tela, controles embaixo. */
 (function () {
   'use strict';
   const VELOCIDADES = [6, 10, 15, 21, 28, 36, 45, 55]; // px por segundo
@@ -83,7 +83,7 @@
       const rodava = estado === 'rolando';
       if (rodava) pararAnim();
       const h = palco.clientHeight;
-      const linhaY = Math.max(36, Math.round(h * 0.09)); // linha de leitura bem perto da câmera
+      const linhaY = Math.round(h * 0.5); // linha de leitura no meio da tela
       linha.style.top = linhaY + 'px';
       faixa.style.top = '0px';
       conteudo.style.paddingTop = (linhaY + 6) + 'px';
