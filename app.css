@@ -302,14 +302,7 @@ textarea { resize: vertical; line-height: 1.4; }
 .p-rec-icone { width: 58px; height: 58px; border-radius: 50%; background: var(--rec); transition: all .2s; }
 .prompter.rodando:not(.gravando) .p-rec-icone { opacity: 0.55; }
 .prompter.gravando .p-rec-icone { width: 32px; height: 32px; border-radius: 8px; }
-.g-tempo {
-  position: absolute; top: 8px; right: 10px; z-index: 3; pointer-events: none;
-  display: flex; align-items: center; gap: 8px;
-  background: rgba(0,0,0,.6); border-radius: 20px; padding: 4px 12px;
-  font-weight: 800; font-size: 14px; color: #fff;
-}
 .g-ponto { width: 12px; height: 12px; border-radius: 50%; background: #777; flex: none; }
-.prompter.gravando .g-tempo { font-size: 20px; background: rgba(0,0,0,.7); }
 .prompter.gravando .g-ponto { background: var(--rec); animation: pisca 1s infinite; }
 .g-erro {
   position: absolute; left: 12px; right: 12px; top: 50px; z-index: 4;
@@ -333,20 +326,6 @@ textarea { resize: vertical; line-height: 1.4; }
 .btn.perigo.confirmar { background: var(--rec); color: #fff; border-color: var(--rec); }
 
 /* qualidade e medidor de fps */
-.g-qual {
-  position: absolute; top: 8px; left: 10px; z-index: 3;
-  min-height: 36px; padding: 4px 12px; border-radius: 20px;
-  background: rgba(0,0,0,.65); color: #fff; border: 2px solid rgba(255,255,255,.25);
-  font: inherit; font-size: 13px; font-weight: 800; touch-action: manipulation; cursor: pointer;
-}
-.g-qual::after { content: ''; position: absolute; inset: -6px; }
-.prompter.gravando .g-qual, .prompter.rodando .g-qual { display: none; }
-.g-tempo { top: 8px; }
-.g-fps {
-  position: absolute; top: 48px; right: 10px; z-index: 3; pointer-events: none;
-  background: rgba(0,0,0,.65); border-radius: 20px; padding: 3px 10px;
-  font-weight: 800; font-size: 14px;
-}
 .g-fps[hidden] { display: none; }
 .g-fps.bom { color: #5fe08a; }
 .g-fps.medio { color: var(--amarelo); }
@@ -366,9 +345,23 @@ textarea { resize: vertical; line-height: 1.4; }
 
 /* imagem escondida durante a gravação (mais leve) */
 .prompter.gravando.sem-imagem .p-camera { visibility: hidden; }
-.prompter.gravando.sem-imagem .p-palco::after {
-  content: 'Imagem escondida para gravar mais leve';
-  position: absolute; left: 0; right: 0; bottom: 10px; text-align: center;
-  font-size: 13px; color: var(--suave); pointer-events: none;
-}
 .g-opcoes .btn small { font-size: 12px; font-weight: 700; opacity: .8; }
+
+/* faixa de status embaixo (tempo, fps, ajustes) — em cima fica só o texto */
+.g-status { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.g-tempo { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0;
+  font-weight: 800; font-size: 14px; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prompter.gravando .g-tempo { color: #fff; font-size: 18px; }
+.g-fps { flex: none; font-weight: 800; font-size: 14px; background: #1f2024; border-radius: 20px; padding: 3px 10px; }
+.g-qual {
+  flex: none; min-height: 40px; padding: 4px 12px; border-radius: 20px;
+  background: #1f2024; color: #fff; border: 2px solid #34363d;
+  font: inherit; font-size: 13px; font-weight: 800; touch-action: manipulation; cursor: pointer;
+  max-width: 48%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.prompter.gravando .g-qual, .prompter.rodando .g-qual { opacity: 0.35; pointer-events: none; }
+/* impede que textos longos alarguem a área de botões além da tela */
+.p-controles { grid-template-columns: minmax(0, 1fr); }
+.g-status { min-width: 0; }
+.g-tempo { min-width: 90px; }
+.g-qual { max-width: 40%; }

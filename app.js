@@ -441,12 +441,17 @@
       mbps: TAXAS.indexOf(v.mbps) >= 0 ? v.mbps : 12,
       codec: v.codec === 'high' || v.codec === 'hevc' ? v.codec : 'auto',
       ocultar: v.ocultar === 'sim' ? 'sim' : 'nao',
+      mostrarFps: v.mostrarFps === 'nao' ? 'nao' : 'sim',
       eco: v.eco === 'qualidade' || v.eco === 'economia' ? v.eco : 'auto'
     };
   }
   function rotuloQualidade() {
     const q = qualidade();
     return NOMES_RES[q.res] + ' · ' + q.fps + ' fps · ' + q.mbps + ' Mbps' + (q.codec === 'high' ? ' · High' : q.codec === 'hevc' ? ' · HEVC' : '');
+  }
+  function rotuloCurto() {
+    const q = qualidade();
+    return NOMES_RES[q.res] + ' · ' + q.mbps + 'M' + (q.codec === 'high' ? ' · High' : q.codec === 'hevc' ? ' · HEVC' : '');
   }
   function decimal(n, c) { return n.toFixed(c).replace('.', ','); }
   const CODECS = {
@@ -544,18 +549,20 @@
     });
     const el = pr.elemento;
     const palco = el.querySelector('.p-palco');
-    palco.insertAdjacentHTML('beforeend',
-      '<button class="g-qual" data-g="qualidade">⚙ <span class="g-qual-txt"></span></button>' +
-      '<div class="g-tempo"><span class="g-ponto"></span><span class="g-txt">Ligando câmera…</span></div>' +
-      '<div class="g-fps" hidden></div>' +
-      '<div class="g-erro" hidden></div>');
-    const $qual = palco.querySelector('.g-qual-txt');
-    const $fps = palco.querySelector('.g-fps');
-    $qual.textContent = rotuloQualidade();
+    palco.insertAdjacentHTML('beforeend', '<div class="g-erro" hidden></div>');
+    el.querySelector('.p-controles').insertAdjacentHTML('afterbegin',
+      '<div class="g-status">' +
+        '<div class="g-tempo"><span class="g-ponto"></span><span class="g-txt">Ligando câmera…</span></div>' +
+        '<div class="g-fps" hidden></div>' +
+        '<button class="g-qual" data-g="qualidade">⚙ <span class="g-qual-txt"></span></button>' +
+      '</div>');
+    const $qual = el.querySelector('.g-qual-txt');
+    const $fps = el.querySelector('.g-fps');
+    $qual.textContent = rotuloCurto();
     el.classList.toggle('sem-imagem', qualidade().ocultar === 'sim');
     let painel = null, ajustes = null, capacidades = null, fpsFirme = true;
 
-    const $tempo = palco.querySelector('.g-txt');
+    const $tempo = el.querySelector('.g-txt');
     const $erro = palco.querySelector('.g-erro');
     const $rec = el.querySelector('[data-p="rec"]');
     const btAnt = el.querySelector('[data-p="anterior"]');
@@ -630,15 +637,25 @@
     }
 
     /* medidor de quadros por segundo da câmera (o que chega de verdade) */
-    let quadros = 0, t0Fps = performance.now(), timerFps = 0, baixos = 0;
-    if ('requestVideoFrameCallback' in HTMLVideoElement.prototype) {
-      const cbFps = function () { if (destruido) return; quadros++; video.requestVideoFrameCallback(cbFps); };
+    let quadros = 0, t0Fps = performance.now(), timerFps = 0, baixos = 0, geracaoFps = 0;
+    function pararFps() {
+      geracaoFps++;
+      clearInterval(timerFps); timerFps = 0;
+      $fps.hidden = true;
+    }
+    function ajustarFps() {
+      pararFps();
+      if (qualidade().mostrarFps !== 'sim' || !('requestVideoFrameCallback' in HTMLVideoElement.prototype)) return;
+      const g = geracaoFps;
+      quadros = 0; t0Fps = performance.now(); baixos = 0;
+      const cbFps = function () { if (destruido || g !== geracaoFps) return; quadros++; video.requestVideoFrameCallback(cbFps); };
       video.requestVideoFrameCallback(cbFps);
       timerFps = setInterval(function () {
         const agora = performance.now();
         const fps = quadros * 1000 / (agora - t0Fps);
         quadros = 0; t0Fps = agora;
-        if (!stream) { $fps.hidden = true; return; }
+        // sem câmera, ou imagem escondida durante a gravação: não dá para medir
+        if (!stream || (gravando && qualidade().ocultar === 'sim')) { $fps.hidden = true; return; }
         const alvo = qualidade().fps;
         $fps.hidden = false;
         $fps.className = 'g-fps ' + (fps >= alvo - 2 ? 'bom' : fps >= alvo * 0.8 ? 'medio' : 'ruim');
@@ -646,6 +663,7 @@
         $fps.textContent = Math.round(fps) + ' fps' + (baixos >= 2 ? ' · pouca luz?' : '');
       }, 1000);
     }
+    ajustarFps();
 
     function abrirPainel() {
       if (painel || gravando || previa) return;
@@ -676,6 +694,7 @@
             codecSuportado('high') ? [['high', 'H.264 High']] : [],
             codecSuportado('hevc') ? [['hevc', 'HEVC (teste)']] : [])) +
           '<p class="mini"><b>H.264 High</b> e <b>HEVC</b> guardam mais detalhe com os mesmos Mbps. Se a gravação falhar, volte para Automático.</p>' +
+          grupo('Mostrar fps ao vivo', 'mostrarFps', [['sim', 'Mostrar'], ['nao', 'Esconder']]) +
           grupo('Imagem durante a gravação', 'ocultar', [['nao', 'Mostrar'], ['sim', 'Esconder (mais leve)']]) +
           '<p class="mini"><b>Esconder</b>: enquanto grava, a tela mostra só o texto. O iPhone não precisa desenhar a imagem da câmera e sobra força para gravar. Ajuste o enquadramento antes de tocar no REC.</p>' +
           (capacidades && capacidades.powerEfficient
@@ -705,8 +724,9 @@
         else S.prefs.video[k] = (k === 'fps' || k === 'mbps') ? parseInt(v, 10) : v;
         formato = escolherFormato(qualidade().codec);
         el.classList.toggle('sem-imagem', qualidade().ocultar === 'sim');
+        if (k === 'mostrarFps') ajustarFps();
         salvarPrefs();
-        $qual.textContent = rotuloQualidade();
+        $qual.textContent = rotuloCurto();
         desenha();
       });
     }
@@ -739,7 +759,8 @@
     }
 
     function tick() {
-      $tempo.textContent = 'REC ' + relogio(Math.floor((Date.now() - inicio) / 1000));
+      $tempo.textContent = 'REC ' + relogio(Math.floor((Date.now() - inicio) / 1000)) +
+        (qualidade().ocultar === 'sim' ? ' · imagem escondida' : '');
     }
     function setas(bloquear) {
       btAnt.disabled = bloquear || idx <= 0;
@@ -921,7 +942,7 @@
       if (e.target.closest('[data-g="tentar"]')) ligarCamera();
       else if (e.target.closest('[data-g="qualidade"]')) abrirPainel();
     }
-    palco.addEventListener('click', cliqueErro);
+    el.addEventListener('click', cliqueErro);
 
     function visivel() {
       if (destruido) return;
@@ -938,7 +959,7 @@
       destruido = true;
       document.removeEventListener('visibilitychange', visivel);
       clearInterval(timer);
-      clearInterval(timerFps);
+      pararFps();
       fecharPainel();
       if (rec) { rec.onstop = null; try { if (rec.state !== 'inactive') rec.stop(); } catch (e) { /* nada */ } rec = null; }
       gravando = false;
