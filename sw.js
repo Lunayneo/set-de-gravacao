@@ -1,5 +1,5 @@
 /* Deixa o app abrir sem internet. Troque a VERSAO a cada atualização. */
-const VERSAO = 'set-v7';
+const VERSAO = 'set-v8';
 const ARQUIVOS = [
   './', './index.html', './app.css', './db.js', './parser.js', './prompter.js', './app.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'
@@ -20,7 +20,8 @@ self.addEventListener('fetch', function (e) {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   e.respondWith(
-    fetch(req).then(function (res) {
+    // cache: 'no-cache' = sempre pergunta ao servidor se há versão nova (não usa a cópia de 10 min do GitHub)
+    fetch(new Request(req.url, { cache: 'no-cache', credentials: 'same-origin' })).then(function (res) {
       if (res && res.ok) {
         const copia = res.clone();
         caches.open(VERSAO).then(function (c) { c.put(req, copia); });

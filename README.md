@@ -29,4 +29,4 @@ Texto da fala (uma ou mais linhas, até o próximo marcador)
 ## Arquivos
 `index.html`, `app.css`, `app.js` (telas), `prompter.js` (teleprompter), `parser.js` (leitor do roteiro), `db.js` (armazenamento), `sw.js` (funciona sem internet), `manifest.webmanifest`, `icons/`.
 Sem build: são arquivos estáticos publicados pelo GitHub Pages (branch `main`, pasta raiz).
-Ao publicar mudanças, troque `VERSAO` em `sw.js`.
+Ao publicar mudanças, aumente `VERSAO` em `sw.js` e `VERSAO_APP` em `app.js` (aparece no rodapé do Início).

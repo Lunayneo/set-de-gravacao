@@ -1,6 +1,7 @@
 /* Set de gravação — app principal (telas, rotas, dados). */
 (function () {
   'use strict';
+  const VERSAO_APP = 8; // aumente junto com VERSAO no sw.js
 
   /* ---------- utilidades ---------- */
   function esc(s) {
@@ -249,6 +250,7 @@
       h += '</ul>';
     }
     h += '<p class="rodape">🔒 Seus roteiros ficam só neste aparelho.</p>';
+    h += '<p class="rodape versao">Versão ' + VERSAO_APP + '</p>';
     if (!standalone) h += '<p class="rodape">Dica: no Safari, toque em <b>Compartilhar</b> (quadrado com seta) → <b>Adicionar à Tela de Início</b>.</p>';
     $app.innerHTML = h;
   }
@@ -1315,9 +1317,29 @@
     }
   });
 
+  /* atualização: procura versão nova ao abrir e ao voltar para o app */
   if ('serviceWorker' in navigator) {
+    let recarregar = false;
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('sw.js').catch(function () {});
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') reg.update().catch(function () {});
+        });
+      }).catch(function () {});
+    });
+    // quando a versão nova assume, recarrega (mas nunca no meio de ensaio/gravação)
+    const tinhaControle = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!tinhaControle) return;
+      const r = rota().nome;
+      if (r === 'gravar' || r === 'ensaiar') { recarregar = true; return; }
+      location.reload();
+    });
+    window.addEventListener('popstate', function () {
+      if (recarregar && rota().nome !== 'gravar' && rota().nome !== 'ensaiar') location.reload();
+    });
+    window.addEventListener('hashchange', function () {
+      if (recarregar && rota().nome !== 'gravar' && rota().nome !== 'ensaiar') location.reload();
     });
   }
 
