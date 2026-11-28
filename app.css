@@ -374,3 +374,11 @@ textarea { resize: vertical; line-height: 1.4; }
 }
 .g-relatorio.ruim { background: #2a1210; color: #ff9b92; border-color: var(--rec); }
 .g-relatorio span { font-weight: 600; opacity: .8; font-size: 13px; }
+/* número da versão visível em todas as telas */
+.tag-versao {
+  display: inline-block; margin-left: auto; padding: 2px 8px; border-radius: 8px;
+  background: #26282d; color: var(--suave); font-size: 13px; font-weight: 800; vertical-align: middle;
+}
+.cab-inicio .tag-versao, .g-painel h2 .tag-versao, .g-previa-cab .tag-versao { margin-left: 8px; }
+.topo-linha { justify-content: space-between; }
+.p-versao { font-size: 11px; opacity: .7; margin-left: 4px; }

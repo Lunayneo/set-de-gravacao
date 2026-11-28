@@ -1,7 +1,8 @@
 /* Set de gravação — app principal (telas, rotas, dados). */
 (function () {
   'use strict';
-  const VERSAO_APP = 10; // aumente junto com VERSAO no sw.js
+  const VERSAO_APP = 11;
+  const TAG_VERSAO = '<span class="tag-versao">v' + VERSAO_APP + '</span>'; // aumente junto com VERSAO no sw.js
 
   /* ---------- utilidades ---------- */
   function esc(s) {
@@ -225,7 +226,7 @@
     const standalone = window.navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
     let h = claquete() +
       '<header class="cab-inicio"><div class="logo-rec"><span class="ponto"></span>REC</div>' +
-      '<h1>Set de gravação</h1></header>' +
+      '<h1>Set de gravação</h1>' + TAG_VERSAO + '</header>' +
       '<div class="fila2">' +
         '<button class="btn amarelo" data-act="ir" data-h="#carregar">+ Carregar roteiro</button>' +
         '<button class="btn" data-act="ir" data-h="#backup">Backup</button>' +
@@ -263,7 +264,7 @@
     const p = progresso(l);
     const proxima = l.falas.findIndex(function (f) { return !f.done; });
     let h = '<div class="topo-local">' + claquete() +
-      '<div class="topo-linha"><button class="btn voltar" data-act="voltar" data-h="#inicio">← Início</button></div>' +
+      '<div class="topo-linha"><button class="btn voltar" data-act="voltar" data-h="#inicio">← Início</button>' + TAG_VERSAO + '</div>' +
       '<h1 class="nome-local">' + esc(l.name) + '</h1>' +
       '<div class="prog-local"><span>Falas gravadas <b>' + p.falasFeitas + '/' + p.falas + '</b></span><span>Takes <b>' + p.takesFeitos + '/' + p.takes + '</b></span></div>' +
       (proxima >= 0
@@ -421,7 +422,8 @@
       aoAnterior: function () { trocar('#' + modo + '/' + encodeURIComponent(l.id) + '/' + (idx - 1)); },
       aoProxima: function () { trocar('#' + modo + '/' + encodeURIComponent(l.id) + '/' + (idx + 1)); },
       copiar: function () { copiarTexto(f.text); },
-      centro: 'rolar'
+      centro: 'rolar',
+      versao: VERSAO_APP
     });
     limpeza = function () { pr.destruir(); Tela.soltar(); };
   }
@@ -544,6 +546,7 @@
       aoProxima: function () { if (!gravando) trocar('#gravar/' + idL + '/' + (idx + 1)); },
       copiar: function () { copiarTexto(f.text); },
       centro: 'rec',
+      versao: VERSAO_APP,
       fundo: video,
       aoRec: tocarRec,
       aoTocarTexto: tocarTexto
@@ -724,7 +727,7 @@
         const q = qualidade();
         const mbMin = Math.round(q.mbps * 60 / 8);
         painel.innerHTML = '<div class="g-painel-in">' +
-          '<h2>Qualidade do vídeo</h2>' +
+          '<h2>Qualidade do vídeo ' + TAG_VERSAO + '</h2>' +
           '<h3>Atalhos</h3><div class="g-opcoes">' +
             '<button class="btn" data-q="atalho" data-v="maximo">Máximo<br><small>4K · 30 · 50</small></button>' +
             '<button class="btn" data-q="atalho" data-v="equilibrado">Equilibrado<br><small>1080p · 30 · 30</small></button>' +
@@ -905,7 +908,7 @@
       previa = document.createElement('div');
       previa.className = 'g-previa';
       previa.innerHTML =
-        '<div class="g-previa-cab"><b>Tentativa ' + n + '</b> · ' + esc(f.label) + ' <span class="mini">(' + relogio(Math.round(dur)) + ')</span></div>' +
+        '<div class="g-previa-cab"><b>Tentativa ' + n + '</b> · ' + esc(f.label) + ' <span class="mini">(' + relogio(Math.round(dur)) + ')</span>' + TAG_VERSAO + '</div>' +
         '<div class="g-previa-info mini"></div>' +
         '<button class="g-relatorio ' + (rel.problema ? 'ruim' : 'ok') + '" data-g="relatorio">' + esc(rel.curto) + ' <span>· copiar relatório</span></button>' +
         '<video class="g-previa-video" src="' + urlPrevia + '" controls playsinline></video>' +
@@ -1030,7 +1033,7 @@
   function telaCarregar() {
     const rs = S.ui.rascunho;
     let h = '<div class="pagina">' + claquete() +
-      '<div class="topo-linha"><button class="btn voltar" data-act="voltar" data-h="#inicio">← Voltar</button></div>' +
+      '<div class="topo-linha"><button class="btn voltar" data-act="voltar" data-h="#inicio">← Voltar</button>' + TAG_VERSAO + '</div>' +
       '<h1>Carregar roteiro</h1>' +
       '<label class="btn amarelo arquivo">📄 Escolher arquivo .txt<input type="file" id="arq-roteiro" accept=".txt,text/plain"></label>' +
       '<p class="mini centro">ou cole o texto abaixo</p>' +
@@ -1103,7 +1106,7 @@
   function telaBackup() {
     const rr = S.ui.restauracao;
     let h = '<div class="pagina">' + claquete() +
-      '<div class="topo-linha"><button class="btn voltar" data-act="voltar" data-h="#inicio">← Voltar</button></div>' +
+      '<div class="topo-linha"><button class="btn voltar" data-act="voltar" data-h="#inicio">← Voltar</button>' + TAG_VERSAO + '</div>' +
       '<h1>Backup</h1>' +
       '<p>Seus roteiros, progresso e notas ficam só neste iPhone. Faça um backup de vez em quando e guarde no <b>Arquivos</b> ou <b>iCloud Drive</b>.</p>' +
       '<button class="btn amarelo" data-act="exportar">⬆ Exportar backup</button>' +

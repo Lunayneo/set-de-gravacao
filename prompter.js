@@ -69,7 +69,7 @@
 
     function setTexto(t, titulo, temAnt, temProx) {
       texto.innerHTML = esc(t).replace(/\n/g, '<br>');
-      el.querySelector('.p-nome').textContent = titulo;
+      el.querySelector('.p-nome').innerHTML = esc(titulo) + (opts.versao ? ' <span class="p-versao">v' + esc(opts.versao) + '</span>' : '');
       q('anterior').disabled = !temAnt;
       q('proxima').disabled = !temProx;
       parar();
