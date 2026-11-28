@@ -388,3 +388,9 @@ textarea { resize: vertical; line-height: 1.4; }
   .p-rolar { min-height: 84px; }
   .p-linha2 { grid-template-columns: 96px 1fr 96px; }
 }
+
+/* controles de margem lateral do teleprompter */
+.p-linha4 { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; }
+.p-linha4 .p-btn { font-size: 16px; }
+.p-margem { font-size: 15px; font-weight: 800; color: var(--suave); text-align: center; min-width: 48px; }
+.p-linha4 .p-btn { white-space: nowrap; }

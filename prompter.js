@@ -3,6 +3,7 @@
   'use strict';
   const VELOCIDADES = [6, 10, 15, 21, 28, 36, 45, 55]; // px por segundo
   const FONTE_MIN = 22, FONTE_MAX = 140, FONTE_PASSO = 4; // letra grande para tablet
+  const MARGEM_MIN = 0, MARGEM_MAX = 30, MARGEM_PASSO = 3, MARGEM_PADRAO = 3; // % da largura, em cada lado
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -53,6 +54,11 @@
             '<button class="p-btn" data-p="copiar">Copiar</button>' +
             '<button class="p-btn" data-p="espelhar">Espelhar</button>' +
           '</div>' +
+          '<div class="p-linha4">' +
+            '<button class="p-btn" data-p="margem-menos" aria-label="Diminuir margens">Margem −</button>' +
+            '<div class="p-margem"></div>' +
+            '<button class="p-btn" data-p="margem-mais" aria-label="Aumentar margens">Margem +</button>' +
+          '</div>' +
         '</div>' +
       '</div>';
 
@@ -88,6 +94,7 @@
       faixa.style.top = '0px';
       conteudo.style.paddingTop = (linhaY + 6) + 'px';
       conteudo.style.fontSize = prefs.fontSize + 'px';
+      aplicaMargem();
       faixa.style.height = Math.min(h, linhaY + prefs.fontSize * 1.35 * 4 + 30) + 'px';
       maxPos = texto.offsetHeight + 6 + prefs.fontSize * 0.4;
       if (pos > maxPos) pos = maxPos;
@@ -155,6 +162,9 @@
       q('menor').disabled = prefs.fontSize <= FONTE_MIN;
       q('maior').disabled = prefs.fontSize >= FONTE_MAX;
       q('espelhar').classList.toggle('ativo', !!prefs.mirror);
+      q('margem-menos').disabled = margem() <= MARGEM_MIN;
+      q('margem-mais').disabled = margem() >= MARGEM_MAX;
+      el.querySelector('.p-margem').textContent = margem() + '%';
       el.classList.toggle('rodando', estado === 'rolando' || estado === 'contagem');
     }
 
@@ -206,6 +216,30 @@
 
     function pausar() { parar(); atualiza(); }
 
+    function margem() {
+      const m = typeof prefs.margem === 'number' ? prefs.margem : MARGEM_PADRAO;
+      return Math.max(MARGEM_MIN, Math.min(MARGEM_MAX, m));
+    }
+    // margens laterais iguais dos dois lados: o texto fica centralizado numa coluna mais estreita
+    function aplicaMargem() {
+      const m = margem();
+      conteudo.style.paddingLeft = 'calc(14px + env(safe-area-inset-left, 0px) + ' + m + '%)';
+      conteudo.style.paddingRight = 'calc(14px + env(safe-area-inset-right, 0px) + ' + m + '%)';
+    }
+    function mudaMargem(d) {
+      const rodava = estado === 'rolando';
+      if (rodava) pararAnim();
+      const antigo = texto.offsetHeight || 1;
+      prefs.margem = Math.max(MARGEM_MIN, Math.min(MARGEM_MAX, margem() + d));
+      aplicaMargem();
+      pos = pos * (texto.offsetHeight / antigo);
+      if (rodava) estado = 'parado';
+      medir();
+      if (rodava) { estado = 'rolando'; iniciarAnim(); }
+      opts.salvarPrefs();
+      atualiza();
+    }
+
     function mudaFonte(d) {
       const rodava = estado === 'rolando';
       if (rodava) pararAnim();
@@ -241,6 +275,8 @@
       else if (p === 'rec') { if (opts.aoRec) opts.aoRec(); }
       else if (p === 'menor') mudaFonte(-FONTE_PASSO);
       else if (p === 'maior') mudaFonte(FONTE_PASSO);
+      else if (p === 'margem-menos') mudaMargem(-MARGEM_PASSO);
+      else if (p === 'margem-mais') mudaMargem(MARGEM_PASSO);
       else if (p === 'copiar') opts.copiar(texto.innerText);
       else if (p === 'espelhar') {
         const rodava = estado === 'rolando';
