@@ -1,7 +1,7 @@
 /* Set de gravação — app principal (telas, rotas, dados). */
 (function () {
   'use strict';
-  const VERSAO_APP = '4'; // versão 4 restaurada (as versões 5 a 11 congelavam a imagem)
+  const VERSAO_APP = '12'; // planner + teleprompter, sem câmera
   const TAG_VERSAO = '<span class="tag-versao">v' + VERSAO_APP + '</span>';
 
   /* ---------- utilidades ---------- */
@@ -206,7 +206,7 @@
 
     if (r.nome === 'local') telaLocal(r);
     else if (r.nome === 'ensaiar') telaPrompter(r, 'ensaiar');
-    else if (r.nome === 'gravar') telaGravar(r);
+    else if (r.nome === 'gravar') { trocar('#ensaiar/' + encodeURIComponent(r.id || '') + '/' + (r.extra || 0)); return; } // links antigos
     else if (r.nome === 'carregar') telaCarregar();
     else if (r.nome === 'backup') telaBackup();
     else telaInicio();
@@ -268,7 +268,7 @@
       '<h1 class="nome-local">' + esc(l.name) + '</h1>' +
       '<div class="prog-local"><span>Falas gravadas <b>' + p.falasFeitas + '/' + p.falas + '</b></span><span>Takes <b>' + p.takesFeitos + '/' + p.takes + '</b></span></div>' +
       (proxima >= 0
-        ? '<button class="btn rec" data-act="ir" data-h="#gravar/' + encodeURIComponent(l.id) + '/' + proxima + '"><span class="ponto"></span> Gravar próxima</button>'
+        ? '<button class="btn rec" data-act="ir" data-h="#ensaiar/' + encodeURIComponent(l.id) + '/' + proxima + '">▶ Teleprompter da próxima fala</button>'
         : '<button class="btn rec" disabled>✔ Todas as falas gravadas</button>') +
       '</div><main class="conteudo-aba">';
     if (aba === 'falas') h += abaFalas(l);
@@ -294,10 +294,7 @@
         (f.img ? '<div class="fala-img">🎬 ' + esc(f.img) + '</div>' : '') +
         (ed ? '<textarea class="edita" data-draft="edit-' + f.id + '" rows="6">' + esc(S.ui.rascunho['edit-' + f.id] != null ? S.ui.rascunho['edit-' + f.id] : f.text) + '</textarea>'
             : '<div class="fala-texto">' + esc(f.text) + '</div>') +
-        '<div class="fila2">' +
-          '<button class="btn" data-act="ir" data-h="#ensaiar/' + idL + '/' + i + '">Ensaiar</button>' +
-          '<button class="btn rec" data-act="ir" data-h="#gravar/' + idL + '/' + i + '"><span class="ponto"></span> Gravar</button>' +
-        '</div>' +
+        '<button class="btn amarelo" data-act="ir" data-h="#ensaiar/' + idL + '/' + i + '">▶ Teleprompter</button>' +
         '<div class="fila-tent">' +
           '<button class="btn quad" data-act="menos" data-id="' + f.id + '"' + (f.attempts <= 0 ? ' disabled' : '') + ' aria-label="Desfazer uma tentativa">−</button>' +
           '<button class="btn" data-act="mais" data-id="' + f.id + '">+ tentativa</button>' +
@@ -401,7 +398,7 @@
     return t;
   }
 
-  /* ---------- Ensaiar / Gravar (teleprompter) ---------- */
+  /* ---------- Teleprompter ---------- */
   function telaPrompter(r, modo) {
     const l = acharLocal(r.id);
     const i = parseInt(r.extra, 10) || 0;
@@ -413,7 +410,8 @@
     Tela.pedir();
     const pr = Prompter.montar($app, {
       text: f.text,
-      titulo: f.label + ' (' + (idx + 1) + '/' + l.falas.length + ') · v' + VERSAO_APP,
+      titulo: f.label + ' (' + (idx + 1) + '/' + l.falas.length + ')',
+      versao: VERSAO_APP,
       temAnterior: idx > 0,
       temProxima: idx < l.falas.length - 1,
       prefs: S.prefs,
@@ -425,515 +423,6 @@
       centro: 'rolar'
     });
     limpeza = function () { pr.destruir(); Tela.soltar(); };
-  }
-
-  /* ---------- Gravar (câmera frontal + teleprompter) ---------- */
-  const RESOLUCOES = { '720': [1280, 720], '1080': [1920, 1080], '4k': [3840, 2160] };
-  const NOMES_RES = { '720': '720p', '1080': '1080p', '4k': '4K' };
-  const TAXAS = [5, 8, 12, 16, 20];
-  function qualidade() {
-    const v = S.prefs.video || {};
-    return {
-      res: RESOLUCOES[v.res] ? v.res : '1080',
-      fps: v.fps === 60 ? 60 : 30,
-      mbps: TAXAS.indexOf(v.mbps) >= 0 ? v.mbps : 12,
-      wb: v.wb === 'travado' ? 'travado' : 'auto',
-      eco: v.eco === 'qualidade' || v.eco === 'economia' ? v.eco : 'auto'
-    };
-  }
-  function rotuloQualidade() {
-    const q = qualidade();
-    return NOMES_RES[q.res] + ' · ' + q.fps + ' fps · ' + q.mbps + ' Mbps' + (q.wb === 'travado' ? ' · cores 🔒' : '');
-  }
-  function decimal(n, c) { return n.toFixed(c).replace('.', ','); }
-  function escolherFormato() {
-    if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return '';
-    const lista = [
-      'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
-      'video/mp4;codecs=avc1,mp4a',
-      'video/mp4;codecs=h264,aac',
-      'video/mp4',
-      'video/webm;codecs=vp9,opus',
-      'video/webm;codecs=vp8,opus',
-      'video/webm'
-    ];
-    for (let i = 0; i < lista.length; i++) if (MediaRecorder.isTypeSupported(lista[i])) return lista[i];
-    return '';
-  }
-  function extensao(mime) {
-    const m = (mime || '').toLowerCase();
-    if (m.indexOf('webm') >= 0) return 'webm';
-    if (m.indexOf('quicktime') >= 0) return 'mov';
-    return 'mp4';
-  }
-  function nomeArquivo(s) {
-    return s.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 120);
-  }
-  function relogio(seg) {
-    const m = Math.floor(seg / 60), s = seg % 60;
-    return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
-  }
-  function mensagemErroCamera(e) {
-    const n = e && e.name;
-    if (n === 'NotAllowedError' || n === 'SecurityError' || n === 'PermissionDeniedError') {
-      return '<b>O app não recebeu permissão para usar a câmera ou o microfone.</b>\n\n' +
-        'Para liberar no iPhone:\n' +
-        '1. Abra o app <b>Ajustes</b> › <b>Safari</b> › <b>Câmera</b> e escolha <b>Permitir</b> (ou Perguntar).\n' +
-        '2. Em <b>Ajustes</b> › <b>Safari</b> › <b>Microfone</b>, faça o mesmo.\n' +
-        '3. Volte aqui e toque em <b>Tentar de novo</b>.\n\n' +
-        'No Safari também dá para tocar em <b>aA</b> (na barra de endereço) › <b>Ajustes do Site</b> › Câmera e Microfone › Permitir.';
-    }
-    if (n === 'NotFoundError' || n === 'OverconstrainedError' || n === 'DevicesNotFoundError') {
-      return '<b>Não encontrei a câmera frontal ou o microfone.</b>\n\nToque em Tentar de novo.';
-    }
-    if (n === 'NotReadableError' || n === 'AbortError' || n === 'TrackStartError') {
-      return '<b>A câmera está sendo usada por outro app</b> (Câmera, FaceTime, ligação…).\n\nFeche o outro app e toque em Tentar de novo.';
-    }
-    return '<b>Não consegui ligar a câmera</b>' + (n ? ' (' + esc(n) + ')' : '') + '.\n\nToque em Tentar de novo. Se continuar, feche o app e abra de novo.';
-  }
-
-  function telaGravar(r) {
-    const l = acharLocal(r.id);
-    if (!l || !l.falas.length) { trocar('#inicio'); return; }
-    const idx = Math.max(0, Math.min(l.falas.length - 1, parseInt(r.extra, 10) || 0));
-    const f = l.falas[idx];
-    const idL = encodeURIComponent(l.id);
-    const pai = '#local/' + idL + '/falas';
-    const formato = escolherFormato();
-    let stream = null, rec = null, pedacos = [], gravando = false, inicio = 0, timer = 0;
-    let previa = null, urlPrevia = null, destruido = false;
-
-    const video = document.createElement('video');
-    video.className = 'p-camera';
-    video.muted = true; video.defaultMuted = true;
-    video.setAttribute('muted', ''); video.setAttribute('playsinline', ''); video.setAttribute('autoplay', '');
-
-    $app.innerHTML = '';
-    Tela.pedir();
-    const pr = Prompter.montar($app, {
-      text: f.text,
-      titulo: f.label + ' (' + (idx + 1) + '/' + l.falas.length + ') · v' + VERSAO_APP,
-      temAnterior: idx > 0,
-      temProxima: idx < l.falas.length - 1,
-      prefs: S.prefs,
-      salvarPrefs: salvarPrefs,
-      aoSair: function () {
-        if (gravando) { pararGravacao(); return; }
-        voltarPara(pai);
-      },
-      aoAnterior: function () { if (!gravando) trocar('#gravar/' + idL + '/' + (idx - 1)); },
-      aoProxima: function () { if (!gravando) trocar('#gravar/' + idL + '/' + (idx + 1)); },
-      copiar: function () { copiarTexto(f.text); },
-      centro: 'rec',
-      fundo: video,
-      aoRec: tocarRec,
-      aoTocarTexto: tocarTexto
-    });
-    const el = pr.elemento;
-    const palco = el.querySelector('.p-palco');
-    palco.insertAdjacentHTML('beforeend',
-      '<button class="g-qual" data-g="qualidade">⚙ <span class="g-qual-txt"></span></button>' +
-      '<div class="g-tempo"><span class="g-ponto"></span><span class="g-txt">Ligando câmera…</span></div>' +
-      '<div class="g-fps" hidden></div>' +
-      '<div class="g-erro" hidden></div>');
-    const $qual = palco.querySelector('.g-qual-txt');
-    const $fps = palco.querySelector('.g-fps');
-    $qual.textContent = rotuloQualidade();
-    let painel = null, ajustes = null, capacidades = null, fpsFirme = true;
-
-    // trava o balanço de branco atual (cores não mudam durante a gravação)
-    function travarBranco(tr) {
-      if (destruido || !stream || tr.readyState !== 'live') return;
-      tr.applyConstraints({ whiteBalanceMode: 'manual' }).catch(function () {
-        return tr.applyConstraints({ advanced: [{ whiteBalanceMode: 'manual' }] });
-      }).then(function () {
-        ajustes = tr.getSettings ? tr.getSettings() : ajustes;
-        if (ajustes && ajustes.whiteBalanceMode === 'manual') aviso('Cores travadas');
-      }).catch(function () { aviso('Não consegui travar as cores'); });
-    }
-    const $tempo = palco.querySelector('.g-txt');
-    const $erro = palco.querySelector('.g-erro');
-    const $rec = el.querySelector('[data-p="rec"]');
-    const btAnt = el.querySelector('[data-p="anterior"]');
-    const btProx = el.querySelector('[data-p="proxima"]');
-    let infoCamera = '';
-
-    function mostrarErro(html) {
-      $erro.innerHTML = '<div class="g-erro-txt">' + html + '</div><button class="btn amarelo" data-g="tentar">Tentar de novo</button>';
-      $erro.hidden = false;
-      $tempo.textContent = 'Câmera desligada';
-    }
-    function pararCamera() {
-      if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
-      stream = null;
-      video.srcObject = null;
-    }
-    function ligarCamera() {
-      $erro.hidden = true;
-      $tempo.textContent = 'Ligando câmera…';
-      if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        mostrarErro('<b>Este navegador não liberou a câmera.</b>\n\nAbra o app pelo Safari (endereço com https) ou pelo ícone na Tela de Início.');
-        return;
-      }
-      pararCamera();
-      const q = qualidade();
-      const wh = RESOLUCOES[q.res];
-      const audio = { echoCancellation: true, noiseSuppression: true };
-      function vid(extra) {
-        const v = Object.assign({ facingMode: 'user' }, extra);
-        if (q.eco !== 'auto') v.powerEfficient = q.eco === 'economia';
-        return v;
-      }
-      // cada pedido: [restrições, fps garantido?]
-      const pedidos = [];
-      if (q.res === '4k') {
-        pedidos.push([{ video: vid({ width: { min: 3000, ideal: wh[0] }, frameRate: { min: q.fps, ideal: q.fps } }), audio: audio }, true]);
-        pedidos.push([{ video: vid({ height: { min: 3000, ideal: wh[0] }, frameRate: { min: q.fps, ideal: q.fps } }), audio: audio }, true]);
-      }
-      pedidos.push([{ video: vid({ width: { ideal: wh[0] }, height: { ideal: wh[1] }, frameRate: { min: q.fps, ideal: q.fps } }), audio: audio }, true]);
-      pedidos.push([{ video: vid({ width: { ideal: wh[0] }, height: { ideal: wh[1] }, frameRate: { ideal: q.fps } }), audio: audio }, false]);
-      pedidos.push([{ video: { facingMode: 'user' }, audio: true }, false]);
-      let nivel = 0;
-      function tentar() {
-        return navigator.mediaDevices.getUserMedia(pedidos[nivel][0]).catch(function (e) {
-          const n = e && e.name;
-          if (n === 'NotAllowedError' || n === 'SecurityError' || nivel >= pedidos.length - 1) throw e;
-          nivel++;
-          return tentar();
-        });
-      }
-      tentar().then(function (s) {
-        fpsFirme = pedidos[nivel][1];
-        if (destruido) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
-        stream = s;
-        video.srcObject = s;
-        const p = video.play(); if (p && p.catch) p.catch(function () {});
-        const tr = s.getVideoTracks()[0];
-        const st = tr.getSettings ? tr.getSettings() : {};
-        ajustes = st;
-        try { capacidades = tr.getCapabilities ? tr.getCapabilities() : null; } catch (e) { capacidades = null; }
-        infoCamera = (st.width && st.height ? st.width + '×' + st.height : 'Câmera') + ' · ' +
-          (window.MediaRecorder ? extensao(formato).toUpperCase() : 'sem gravador') +
-          (fpsFirme ? '' : ' · fps não garantido');
-        if (q.wb === 'travado') setTimeout(function () { travarBranco(tr); }, 1500);
-        if (!gravando) $tempo.textContent = infoCamera;
-        if (!window.MediaRecorder) mostrarErro('<b>Este iPhone não consegue gravar vídeo pelo navegador.</b>\n\nAtualize o iOS em Ajustes › Geral › Atualização de Software.');
-      }).catch(function (e) {
-        if (!destruido) mostrarErro(mensagemErroCamera(e));
-      });
-    }
-
-    /* medidor de quadros por segundo da câmera (o que chega de verdade) */
-    let quadros = 0, t0Fps = performance.now(), timerFps = 0, baixos = 0;
-    if ('requestVideoFrameCallback' in HTMLVideoElement.prototype) {
-      const cbFps = function () { if (destruido) return; quadros++; video.requestVideoFrameCallback(cbFps); };
-      video.requestVideoFrameCallback(cbFps);
-      timerFps = setInterval(function () {
-        const agora = performance.now();
-        const fps = quadros * 1000 / (agora - t0Fps);
-        quadros = 0; t0Fps = agora;
-        if (!stream) { $fps.hidden = true; return; }
-        const alvo = qualidade().fps;
-        $fps.hidden = false;
-        $fps.className = 'g-fps ' + (fps >= alvo - 2 ? 'bom' : fps >= alvo * 0.8 ? 'medio' : 'ruim');
-        baixos = fps < alvo * 0.8 ? baixos + 1 : 0;
-        $fps.textContent = Math.round(fps) + ' fps' + (baixos >= 2 ? ' · pouca luz?' : '');
-      }, 1000);
-    }
-
-    function abrirPainel() {
-      if (painel || gravando || previa) return;
-      const antes = JSON.stringify(qualidade());
-      painel = document.createElement('div');
-      painel.className = 'g-painel';
-      $app.appendChild(painel);
-      function grupo(titulo, chaveQ, opcoes) {
-        const atual = qualidade()[chaveQ];
-        return '<h3>' + titulo + '</h3><div class="g-opcoes">' + opcoes.map(function (o) {
-          return '<button class="btn' + (String(atual) === String(o[0]) ? ' ativo-amarelo' : '') + '" data-q="' + chaveQ + '" data-v="' + o[0] + '">' + o[1] + '</button>';
-        }).join('') + '</div>';
-      }
-      function desenha() {
-        const q = qualidade();
-        const mbMin = Math.round(q.mbps * 60 / 8);
-        painel.innerHTML = '<div class="g-painel-in">' +
-          '<h2>Qualidade do vídeo</h2>' +
-          grupo('Resolução', 'res', [['720', '720p'], ['1080', '1080p'], ['4k', '4K (teste)']]) +
-          grupo('Quadros por segundo', 'fps', [['30', '30 fps'], ['60', '60 fps (teste)']]) +
-          grupo('Qualidade da imagem (taxa de bits)', 'mbps', TAXAS.map(function (t) { return [t, t + ' Mbps']; })) +
-          '<p class="mini">Cerca de <b>' + mbMin + ' MB por minuto</b> de vídeo. Mais Mbps = menos borrão, arquivo maior.</p>' +
-          (capacidades && capacidades.whiteBalanceMode && capacidades.whiteBalanceMode.indexOf('manual') >= 0
-            ? grupo('Cores (balanço de branco)', 'wb', [['auto', 'Automático'], ['travado', 'Travar cores']]) +
-              '<p class="mini"><b>Travar cores</b>: o iPhone ajusta as cores por 1,5 s e depois trava. Assim a cor da pele não muda no meio da fala. Se mudar de lugar ou de luz, toque em Pronto de novo para recalcular.</p>'
-            : '') +
-          (capacidades && capacidades.powerEfficient
-            ? grupo('Energia da câmera', 'eco', [['auto', 'Automático'], ['qualidade', 'Máxima qualidade'], ['economia', 'Econômico']]) +
-              '<p class="mini"><b>Econômico</b> esquenta menos o iPhone (bom para muitas gravações seguidas). <b>Máxima qualidade</b> usa o melhor modo da câmera.</p>'
-            : '') +
-          '<p class="mini">Sugestão: <b>1080p · 30 fps · 12 Mbps</b>. Se travar, teste 720p. As opções "(teste)" podem não funcionar em todo iPhone.</p>' +
-          '<h3>O que a câmera informou</h3><pre class="g-diag">' + esc(diagnostico()) + '</pre>' +
-          '<div class="fila2"><button class="btn" data-q="copiar">Copiar diagnóstico</button>' +
-          '<button class="btn amarelo" data-q="pronto">Pronto</button></div>' +
-          '</div>';
-      }
-      desenha();
-      painel.addEventListener('click', function (e) {
-        const b = e.target.closest('[data-q]');
-        if (!b) return;
-        const k = b.getAttribute('data-q');
-        if (k === 'copiar') { copiarTexto(diagnostico()); return; }
-        if (k === 'pronto') {
-          fecharPainel();
-          if (JSON.stringify(qualidade()) !== antes) { ligarCamera(); aviso('Qualidade: ' + rotuloQualidade()); }
-          else if (qualidade().wb === 'travado' && stream) {
-            // recalcula as cores: destrava, espera e trava de novo
-            const tr = stream.getVideoTracks()[0];
-            tr.applyConstraints({ whiteBalanceMode: 'continuous' }).catch(function () {}).then(function () {
-              setTimeout(function () { travarBranco(tr); }, 1500);
-            });
-          }
-          return;
-        }
-        const v = b.getAttribute('data-v');
-        S.prefs.video = Object.assign({}, S.prefs.video || {}, qualidade());
-        S.prefs.video[k] = (k === 'fps' || k === 'mbps') ? parseInt(v, 10) : v;
-        salvarPrefs();
-        $qual.textContent = rotuloQualidade();
-        desenha();
-      });
-    }
-    function fecharPainel() { if (painel) { painel.remove(); painel = null; } }
-
-    function diagnostico() {
-      const linhas = [];
-      linhas.push('Pedido: ' + rotuloQualidade());
-      if (ajustes) {
-        linhas.push('Recebido: ' + (ajustes.width || '?') + '×' + (ajustes.height || '?') + ' · ' + (ajustes.frameRate ? decimal(ajustes.frameRate, 1) : '?') + ' fps' +
-          (fpsFirme ? ' (fps mínimo aceito)' : ' (o iPhone não aceitou travar o fps; usei o modo flexível)'));
-        if (qualidade().res === '4k' && Math.max(ajustes.width || 0, ajustes.height || 0) < 3000) {
-          linhas.push('4K não está disponível pelo Safari neste iPhone; usando a maior resolução que ele entregou.');
-        }
-        if (ajustes.whiteBalanceMode) linhas.push('Cores: ' + (ajustes.whiteBalanceMode === 'manual' ? 'travadas' : 'automáticas'));
-        if (ajustes.powerEfficient !== undefined) linhas.push('Modo econômico: ' + (ajustes.powerEfficient ? 'ligado' : 'desligado'));
-      } else linhas.push('Câmera ainda não ligada.');
-      if (capacidades) {
-        const c = capacidades;
-        if (c.width && c.height) linhas.push('Máximo da câmera: ' + c.width.max + '×' + c.height.max);
-        if (c.frameRate) linhas.push('Quadros: ' + decimal(c.frameRate.min || 0, 0) + ' a ' + decimal(c.frameRate.max || 0, 0) + ' fps');
-        const outros = Object.keys(c).filter(function (k) { return ['width', 'height', 'frameRate', 'aspectRatio', 'deviceId', 'groupId', 'facingMode', 'resizeMode'].indexOf(k) < 0; });
-        linhas.push('Outros controles: ' + (outros.length ? outros.map(function (k) {
-          const v = c[k]; return k + (Array.isArray(v) ? '=' + v.join('/') : '');
-        }).join(', ') : 'nenhum'));
-      } else linhas.push('A câmera não informou os limites.');
-      linhas.push('Formato: ' + (formato || 'padrão do aparelho'));
-      linhas.push('Sistema: ' + navigator.userAgent.replace(/^Mozilla\/5\.0 /, ''));
-      return linhas.join('\n');
-    }
-
-    function tick() {
-      $tempo.textContent = 'REC ' + relogio(Math.floor((Date.now() - inicio) / 1000));
-    }
-    function setas(bloquear) {
-      btAnt.disabled = bloquear || idx <= 0;
-      btProx.disabled = bloquear || idx >= l.falas.length - 1;
-    }
-
-    function tocarRec() {
-      if (previa) return;
-      if (gravando) { pararGravacao(); return; }
-      if (pr.estado() === 'contagem') { pr.pausar(); setas(false); return; }
-      if (!stream || stream.getVideoTracks()[0].readyState === 'ended') { ligarCamera(); aviso('Ligando a câmera… toque no REC de novo.'); return; }
-      if (!window.MediaRecorder) { aviso('Este aparelho não grava pelo navegador.'); return; }
-      pr.inicio();
-      setas(true);
-      pr.contar(comecarGravacao);
-    }
-
-    function comecarGravacao() {
-      if (destruido || !stream) { setas(false); return; }
-      pedacos = [];
-      try {
-        const opc = { videoBitsPerSecond: qualidade().mbps * 1000000, audioBitsPerSecond: 128000 };
-        if (formato) opc.mimeType = formato;
-        rec = new MediaRecorder(stream, opc);
-      } catch (e) {
-        try { rec = new MediaRecorder(stream); } catch (e2) {
-          rec = null; pr.pausar(); setas(false);
-          mostrarErro('<b>Não consegui começar a gravar</b> (' + esc(e2.name || 'erro') + ').\n\nToque em Tentar de novo.');
-          return;
-        }
-      }
-      rec.ondataavailable = function (e) { if (e.data && e.data.size) pedacos.push(e.data); };
-      rec.onstop = aoParar;
-      try { rec.start(); } catch (e) {
-        rec = null; pr.pausar(); setas(false);
-        mostrarErro('<b>Não consegui começar a gravar</b> (' + esc(e.name || 'erro') + ').');
-        return;
-      }
-      gravando = true;
-      inicio = Date.now();
-      el.classList.add('gravando');
-      $rec.setAttribute('aria-label', 'Parar gravação');
-      tick();
-      timer = setInterval(tick, 250);
-      pr.comecarRolagem();
-    }
-
-    function pararGravacao() {
-      if (!gravando) return;
-      gravando = false;
-      clearInterval(timer); timer = 0;
-      el.classList.remove('gravando');
-      $rec.setAttribute('aria-label', 'Gravar');
-      pr.pausar();
-      setas(false);
-      $tempo.textContent = infoCamera;
-      try { if (rec && rec.state !== 'inactive') rec.stop(); } catch (e) { /* nada */ }
-    }
-
-    function aoParar() {
-      const r2 = rec; rec = null;
-      if (destruido) { pedacos = []; return; }
-      const mime = (r2 && r2.mimeType) || formato || (pedacos[0] && pedacos[0].type) || 'video/mp4';
-      const blob = new Blob(pedacos, { type: mime });
-      pedacos = [];
-      if (!blob.size) { aviso('A gravação ficou vazia. Tente de novo.'); return; }
-      f.attempts++;
-      salvarLocal(l);
-      mostrarPrevia(blob, mime, f.attempts, Math.max(1, (Date.now() - inicio) / 1000));
-    }
-
-    function tocarTexto() {
-      const est = pr.estado();
-      if (gravando) {
-        if (est === 'rolando') pr.pausar();
-        else if (est === 'parado') pr.comecarRolagem();
-      } else if (est === 'contagem') { pr.pausar(); setas(false); }
-      else if (est === 'rolando') pr.pausar();
-    }
-
-    function mostrarPrevia(blob, mime, n, dur) {
-      const base = mime.split(';')[0] || 'video/mp4';
-      const nome = nomeArquivo(l.name + ' - ' + f.label + ' - tentativa ' + n) + '.' + extensao(base);
-      const arquivo = new File([blob], nome, { type: base });
-      urlPrevia = URL.createObjectURL(blob);
-      let salvo = false, confirmar = false;
-      previa = document.createElement('div');
-      previa.className = 'g-previa';
-      previa.innerHTML =
-        '<div class="g-previa-cab"><b>Tentativa ' + n + '</b> · ' + esc(f.label) + ' <span class="mini">(' + relogio(Math.round(dur)) + ')</span></div>' +
-        '<div class="g-previa-info mini"></div>' +
-        '<video class="g-previa-video" src="' + urlPrevia + '" controls playsinline></video>' +
-        '<div class="g-previa-botoes">' +
-          '<button class="btn amarelo" data-g="salvar">⬇ Salvar no Fotos</button>' +
-          '<div class="g-link"></div>' +
-          '<div class="fila2">' +
-            '<button class="btn estrela" data-g="boa">★ Ficou boa</button>' +
-            '<button class="btn gravado" data-g="feita">Fala gravada</button>' +
-          '</div>' +
-          '<button class="btn perigo" data-g="descartar">Descartar</button>' +
-        '</div>';
-      $app.appendChild(previa);
-      const $boa = previa.querySelector('[data-g="boa"]');
-      const $feita = previa.querySelector('[data-g="feita"]');
-      const $desc = previa.querySelector('[data-g="descartar"]');
-      // informações técnicas do arquivo gravado
-      const pv = previa.querySelector('video');
-      const $inf = previa.querySelector('.g-previa-info');
-      const mb = blob.size / 1048576;
-      const taxa = blob.size * 8 / dur / 1000000;
-      let dims = '', fpsArq = null;
-      function info() {
-        $inf.textContent = (dims ? dims + ' · ' : '') + decimal(mb, 1) + ' MB · ' + decimal(taxa, 1) + ' Mbps · ' +
-          (fpsArq ? '≈ ' + decimal(fpsArq, 1) + ' fps' : 'dê play para medir os fps');
-        $inf.className = 'g-previa-info mini' + (fpsArq && fpsArq < qualidade().fps * 0.85 ? ' ruim' : '');
-      }
-      pv.addEventListener('loadedmetadata', function () { if (pv.videoWidth) dims = pv.videoWidth + '×' + pv.videoHeight; info(); });
-      if ('requestVideoFrameCallback' in pv) {
-        let f0 = null, m0 = 0;
-        const cb = function (agora, md) {
-          if (!previa) return;
-          if (f0 === null || md.mediaTime < m0) { f0 = md.presentedFrames; m0 = md.mediaTime; }
-          else if (md.mediaTime - m0 >= 1) { fpsArq = (md.presentedFrames - f0) / (md.mediaTime - m0); info(); }
-          pv.requestVideoFrameCallback(cb);
-        };
-        pv.requestVideoFrameCallback(cb);
-      }
-      info();
-      function pinta() {
-        $boa.classList.toggle('ativo', f.best === n);
-        $boa.textContent = f.best === n ? '★ Melhor: nº ' + n : '★ Ficou boa';
-        $feita.classList.toggle('ativo', !!f.done);
-        $feita.textContent = f.done ? '✔ Fala gravada' : 'Fala gravada';
-        $desc.textContent = salvo ? 'Fechar' : (confirmar ? 'Toque de novo para descartar' : 'Descartar');
-        $desc.classList.toggle('confirmar', confirmar && !salvo);
-      }
-      pinta();
-      function baixar() {
-        previa.querySelector('.g-link').innerHTML =
-          '<a class="btn" href="' + urlPrevia + '" download="' + esc(nome) + '">Baixar o vídeo</a>' +
-          '<p class="mini">Depois de baixar, abra o app Arquivos › Downloads, toque no vídeo › Compartilhar › Salvar Vídeo.</p>';
-      }
-      previa.addEventListener('click', function (e) {
-        const b = e.target.closest('[data-g]');
-        if (!b) return;
-        const g = b.getAttribute('data-g');
-        if (g === 'salvar') {
-          if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
-            navigator.share({ files: [arquivo] }).then(function () {
-              salvo = true; confirmar = false; pinta(); aviso('Vídeo enviado!');
-            }, function (err) {
-              if (!err || err.name !== 'AbortError') baixar();
-            });
-          } else baixar();
-        } else if (g === 'boa') {
-          f.best = f.best === n ? null : n; salvarLocal(l); pinta();
-        } else if (g === 'feita') {
-          f.done = !f.done; salvarLocal(l); pinta();
-        } else if (g === 'descartar') {
-          if (salvo || confirmar) { fecharPrevia(); return; }
-          confirmar = true; pinta();
-          setTimeout(function () { if (previa && confirmar) { confirmar = false; pinta(); } }, 4000);
-        }
-      });
-    }
-
-    function fecharPrevia() {
-      if (previa) { const v = previa.querySelector('video'); if (v) { v.pause(); v.removeAttribute('src'); v.load(); } previa.remove(); }
-      previa = null;
-      if (urlPrevia) { URL.revokeObjectURL(urlPrevia); urlPrevia = null; }
-    }
-
-    function cliqueErro(e) {
-      if (e.target.closest('[data-g="tentar"]')) ligarCamera();
-      else if (e.target.closest('[data-g="qualidade"]')) abrirPainel();
-    }
-    palco.addEventListener('click', cliqueErro);
-
-    function visivel() {
-      if (destruido) return;
-      if (document.visibilityState === 'hidden') {
-        if (gravando) pararGravacao();
-      } else if (!stream || stream.getVideoTracks()[0].readyState === 'ended') ligarCamera();
-      else { const p = video.play(); if (p && p.catch) p.catch(function () {}); }
-    }
-    document.addEventListener('visibilitychange', visivel);
-
-    ligarCamera();
-
-    limpeza = function () {
-      destruido = true;
-      document.removeEventListener('visibilitychange', visivel);
-      clearInterval(timer);
-      clearInterval(timerFps);
-      fecharPainel();
-      if (rec) { rec.onstop = null; try { if (rec.state !== 'inactive') rec.stop(); } catch (e) { /* nada */ } rec = null; }
-      gravando = false;
-      pararCamera();
-      fecharPrevia();
-      pr.destruir();
-      Tela.soltar();
-    };
   }
 
   /* ---------- Carregar roteiro ---------- */
@@ -1290,6 +779,5 @@
     });
   }
 
-  // usado na etapa 2 (tela Gravar)
   window.SetApp = { S: S, acharLocal: acharLocal, salvarLocal: salvarLocal, salvarPrefs: salvarPrefs, aviso: aviso, voltarPara: voltarPara, trocar: trocar, Tela: Tela, copiarTexto: copiarTexto };
 })();

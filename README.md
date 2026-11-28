@@ -1,16 +1,17 @@
 # Set de gravação
 
-App web para iPhone (PWA) para quem grava vídeos apresentando lugares: carrega um roteiro, mostra a fala como teleprompter e grava com a câmera frontal.
+App web (PWA) para quem grava vídeos apresentando lugares: **planner de gravação + teleprompter**, para iPhone e tablet.
+Ele carrega um roteiro com falas, takes, regras e informações, mostra cada fala como teleprompter e ajuda a controlar o que já foi gravado (tentativas, ★ melhor tentativa, "Gravado", checklist de takes, notas).
+O app não grava vídeo: grave com a câmera que preferir e use o app para ler e organizar.
 
 **Privacidade:** nenhum roteiro fica neste repositório. O app começa vazio; roteiros, progresso e notas ficam só no aparelho (IndexedDB). Use **Backup** para guardar uma cópia no Arquivos/iCloud.
 
-## Como usar no iPhone
-1. Abra o endereço do app no **Safari**.
+## Como usar
+1. Abra o endereço do app no **Safari** (iPhone ou iPad).
 2. Toque em **Compartilhar** → **Adicionar à Tela de Início**.
 3. Abra pelo ícone. Toque em **Carregar roteiro** e cole o texto (ou escolha um `.txt`).
 
-## Qualidade do vídeo
-Na tela Gravar, toque no selo ⚙ (canto de cima) para escolher resolução (720p, 1080p, 4K), quadros por segundo (30 ou 60) e taxa de bits (5 a 20 Mbps). Padrão: 1080p · 30 fps · 12 Mbps. Quando o iPhone permite, também dá para travar as cores (balanço de branco) e escolher o modo de energia da câmera. O selo de fps mostra os quadros reais da câmera.
+No tablet, o teleprompter ocupa a tela inteira e funciona na vertical ou na horizontal. A letra vai até 140 px (A+).
 
 ## Formato do roteiro
 ```
@@ -29,4 +30,4 @@ Texto da fala (uma ou mais linhas, até o próximo marcador)
 ## Arquivos
 `index.html`, `app.css`, `app.js` (telas), `prompter.js` (teleprompter), `parser.js` (leitor do roteiro), `db.js` (armazenamento), `sw.js` (funciona sem internet), `manifest.webmanifest`, `icons/`.
 Sem build: são arquivos estáticos publicados pelo GitHub Pages (branch `main`, pasta raiz).
-Ao publicar mudanças, troque `VERSAO` em `sw.js`.
+Ao publicar mudanças, aumente `VERSAO` em `sw.js` e `VERSAO_APP` em `app.js` (a versão aparece nas telas).

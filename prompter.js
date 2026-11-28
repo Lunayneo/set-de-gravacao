@@ -1,8 +1,8 @@
-/* Teleprompter: texto no alto, linha de leitura a 22%, controles embaixo. */
+/* Teleprompter: texto no alto, linha de leitura a ~9% (perto da câmera), controles embaixo. */
 (function () {
   'use strict';
   const VELOCIDADES = [6, 10, 15, 21, 28, 36, 45, 55]; // px por segundo
-  const FONTE_MIN = 22, FONTE_MAX = 80, FONTE_PASSO = 4;
+  const FONTE_MIN = 22, FONTE_MAX = 140, FONTE_PASSO = 4; // letra grande para tablet
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -69,7 +69,7 @@
 
     function setTexto(t, titulo, temAnt, temProx) {
       texto.innerHTML = esc(t).replace(/\n/g, '<br>');
-      el.querySelector('.p-nome').textContent = titulo;
+      el.querySelector('.p-nome').innerHTML = esc(titulo) + (opts.versao ? ' <span class="p-versao">v' + esc(opts.versao) + '</span>' : '');
       q('anterior').disabled = !temAnt;
       q('proxima').disabled = !temProx;
       parar();
@@ -80,8 +80,10 @@
     }
 
     function medir() {
+      const rodava = estado === 'rolando';
+      if (rodava) pararAnim();
       const h = palco.clientHeight;
-      const linhaY = Math.round(h * 0.22);
+      const linhaY = Math.max(36, Math.round(h * 0.09)); // linha de leitura bem perto da câmera
       linha.style.top = linhaY + 'px';
       faixa.style.top = '0px';
       conteudo.style.paddingTop = (linhaY + 6) + 'px';
@@ -90,10 +92,52 @@
       maxPos = texto.offsetHeight + 6 + prefs.fontSize * 0.4;
       if (pos > maxPos) pos = maxPos;
       aplica();
+      if (rodava) iniciarAnim();
     }
 
+    function transf(p) {
+      return 'translate3d(0,' + (-p).toFixed(2) + 'px,0)' + (prefs.mirror ? ' scaleX(-1)' : '');
+    }
     function aplica() {
-      conteudo.style.transform = 'translate3d(0,' + (-pos).toFixed(2) + 'px,0)' + (prefs.mirror ? ' scaleX(-1)' : '');
+      conteudo.style.transform = transf(pos);
+    }
+
+    /* Rolagem feita pela placa de vídeo (Web Animations): o texto anda sozinho,
+       sem o JavaScript mexer a cada quadro. A posição é calculada pelo tempo. */
+    let anim = null, animPos0 = 0, animVel = 0;
+    const temAnimacao = typeof conteudo.animate === 'function';
+    function velAtual() { return VELOCIDADES[prefs.speedLevel - 1]; }
+    function iniciarAnim() {
+      pararAnim();
+      const restante = maxPos - pos;
+      if (restante <= 0.5) { chegouFim(); return; }
+      if (!temAnimacao) { ultimo = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(quadro); return; }
+      animPos0 = pos; animVel = velAtual();
+      anim = conteudo.animate([{ transform: transf(pos) }, { transform: transf(maxPos) }],
+        { duration: restante / animVel * 1000, easing: 'linear', fill: 'forwards' });
+      anim.onfinish = function () {
+        if (!anim) return;
+        const a = anim;
+        anim = null; pos = maxPos; aplica();
+        a.cancel(); // solta o "fill" da animação para o estilo valer de novo
+        chegouFim();
+      };
+    }
+    function pararAnim() {
+      cancelAnimationFrame(raf); raf = 0;
+      if (!anim) return;
+      const a = anim; anim = null;
+      const t = typeof a.currentTime === 'number' ? a.currentTime : 0;
+      pos = Math.min(maxPos, animPos0 + animVel * t / 1000);
+      a.onfinish = null;
+      aplica();
+      a.cancel();
+    }
+    function chegouFim() {
+      if (estado !== 'rolando') return;
+      estado = 'fim';
+      atualiza();
+      if (opts.aoFim) opts.aoFim();
     }
 
     function atualiza() {
@@ -122,9 +166,7 @@
       if (pos >= maxPos) {
         pos = maxPos;
         aplica();
-        estado = 'fim';
-        atualiza();
-        if (opts.aoFim) opts.aoFim();
+        chegouFim();
         return;
       }
       aplica();
@@ -134,9 +176,7 @@
     function comecarRolagem() {
       estado = 'rolando';
       atualiza();
-      ultimo = performance.now();
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(quadro);
+      iniciarAnim();
     }
 
     // contagem 3-2-1; ao terminar chama depois()
@@ -158,7 +198,7 @@
     }
 
     function parar() {
-      cancelAnimationFrame(raf); raf = 0;
+      pararAnim();
       if (timerContagem) { clearInterval(timerContagem); timerContagem = 0; }
       contagem.hidden = true;
       if (estado === 'rolando' || estado === 'contagem') estado = 'parado';
@@ -167,11 +207,15 @@
     function pausar() { parar(); atualiza(); }
 
     function mudaFonte(d) {
+      const rodava = estado === 'rolando';
+      if (rodava) pararAnim();
       const antigo = texto.offsetHeight || 1;
       prefs.fontSize = Math.max(FONTE_MIN, Math.min(FONTE_MAX, prefs.fontSize + d));
       conteudo.style.fontSize = prefs.fontSize + 'px';
       pos = pos * (texto.offsetHeight / antigo);
+      if (rodava) estado = 'parado';
       medir();
+      if (rodava) { estado = 'rolando'; iniciarAnim(); }
       opts.salvarPrefs();
       atualiza();
     }
@@ -184,7 +228,10 @@
       else if (p === 'anterior') opts.aoAnterior();
       else if (p === 'proxima') opts.aoProxima();
       else if (p === 'devagar' || p === 'rapido') {
+        const rodava = estado === 'rolando';
+        if (rodava) pararAnim();
         prefs.speedLevel = Math.max(1, Math.min(8, prefs.speedLevel + (p === 'rapido' ? 1 : -1)));
+        if (rodava) iniciarAnim();
         opts.salvarPrefs(); atualiza();
       }
       else if (p === 'rolar') {
@@ -195,7 +242,13 @@
       else if (p === 'menor') mudaFonte(-FONTE_PASSO);
       else if (p === 'maior') mudaFonte(FONTE_PASSO);
       else if (p === 'copiar') opts.copiar(texto.innerText);
-      else if (p === 'espelhar') { prefs.mirror = !prefs.mirror; opts.salvarPrefs(); aplica(); atualiza(); }
+      else if (p === 'espelhar') {
+        const rodava = estado === 'rolando';
+        if (rodava) pararAnim();
+        prefs.mirror = !prefs.mirror; opts.salvarPrefs(); aplica();
+        if (rodava) iniciarAnim();
+        atualiza();
+      }
     }
     el.addEventListener('click', clique);
 
@@ -241,6 +294,7 @@
       pausar: pausar,
       inicio: function () { parar(); pos = 0; estado = 'parado'; aplica(); atualiza(); },
       estado: function () { return estado; },
+      posicao: function () { return anim ? Math.min(maxPos, animPos0 + animVel * (anim.currentTime || 0) / 1000) : pos; },
       elemento: el,
       destruir: function () {
         parar();

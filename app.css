@@ -371,3 +371,20 @@ textarea { resize: vertical; line-height: 1.4; }
 }
 .cab-inicio .tag-versao { margin-left: 8px; }
 .topo-linha { justify-content: space-between; }
+
+/* versão ao lado do nome da fala no teleprompter */
+.p-versao { font-size: 11px; opacity: .7; margin-left: 4px; }
+
+/* ---------- Tablet / tela grande ---------- */
+@media (min-width: 700px) {
+  body { max-width: 760px; }
+  .abas { max-width: 760px; }
+  /* teleprompter ocupa a tela inteira; botões ficam numa faixa central */
+  .prompter { max-width: none; }
+  .p-conteudo { padding-left: 6%; padding-right: 6%; }
+  .p-controles { padding-left: max(10px, calc((100% - 760px) / 2)); padding-right: max(10px, calc((100% - 760px) / 2)); }
+  .p-btn { min-height: 56px; font-size: 19px; }
+  .p-mais { min-height: 84px; }
+  .p-rolar { min-height: 84px; }
+  .p-linha2 { grid-template-columns: 96px 1fr 96px; }
+}
