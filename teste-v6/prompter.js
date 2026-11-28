@@ -1,0 +1,309 @@
+/* Teleprompter: texto no alto, linha de leitura a 22%, controles embaixo. */
+(function () {
+  'use strict';
+  const VELOCIDADES = [6, 10, 15, 21, 28, 36, 45, 55]; // px por segundo
+  const FONTE_MIN = 22, FONTE_MAX = 80, FONTE_PASSO = 4;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  /* opts: {
+       text, titulo, temAnterior, temProxima,
+       prefs {speedLevel, fontSize, mirror}, salvarPrefs(),
+       aoSair(), aoAnterior(), aoProxima(), copiar(texto),
+       centro: 'rolar' | 'rec',     // botão grande do meio
+       aoRec(),                     // modo gravar: toque no REC
+       fundo: HTMLElement opcional  // camada atrás do texto (câmera)
+     } */
+  function montar(raiz, opts) {
+    const prefs = opts.prefs;
+    let pos = 0;           // posição em pixels (decimal)
+    let estado = 'parado'; // parado | contagem | rolando | fim
+    let raf = 0, ultimo = 0, timerContagem = 0;
+    let maxPos = 0;
+
+    raiz.innerHTML =
+      '<div class="prompter' + (opts.centro === 'rec' ? ' gravar' : '') + '">' +
+        '<div class="p-palco">' +
+          '<div class="p-faixa"></div>' +
+          '<div class="p-conteudo"><div class="p-texto"></div></div>' +
+          '<div class="p-linha"></div>' +
+          '<div class="p-contagem" hidden></div>' +
+        '</div>' +
+        '<div class="p-controles">' +
+          '<div class="p-linha1">' +
+            '<button class="p-btn p-sair" data-p="sair">← Sair</button>' +
+            '<button class="p-btn p-seta" data-p="anterior" aria-label="Fala anterior">◀</button>' +
+            '<div class="p-nome"></div>' +
+            '<button class="p-btn p-seta" data-p="proxima" aria-label="Próxima fala">▶</button>' +
+          '</div>' +
+          '<div class="p-linha2">' +
+            '<button class="p-btn p-mais" data-p="devagar" aria-label="Mais devagar">−</button>' +
+            (opts.centro === 'rec'
+              ? '<div class="p-rec-caixa"><button class="p-rec" data-p="rec" aria-label="Gravar"><span class="p-rec-icone"></span></button><span class="p-sub p-vel"></span></div>'
+              : '<button class="p-btn p-rolar" data-p="rolar"><span class="p-rolar-txt"></span><span class="p-sub p-vel"></span></button>') +
+            '<button class="p-btn p-mais" data-p="rapido" aria-label="Mais rápido">+</button>' +
+          '</div>' +
+          '<div class="p-linha3">' +
+            '<button class="p-btn" data-p="menor">A−</button>' +
+            '<button class="p-btn" data-p="maior">A+</button>' +
+            '<button class="p-btn" data-p="copiar">Copiar</button>' +
+            '<button class="p-btn" data-p="espelhar">Espelhar</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+    const el = raiz.querySelector('.prompter');
+    const palco = el.querySelector('.p-palco');
+    const conteudo = el.querySelector('.p-conteudo');
+    const texto = el.querySelector('.p-texto');
+    const linha = el.querySelector('.p-linha');
+    const faixa = el.querySelector('.p-faixa');
+    const contagem = el.querySelector('.p-contagem');
+    if (opts.fundo) el.insertBefore(opts.fundo, el.firstChild);
+
+    function q(p) { return el.querySelector('[data-p="' + p + '"]'); }
+
+    function setTexto(t, titulo, temAnt, temProx) {
+      texto.innerHTML = esc(t).replace(/\n/g, '<br>');
+      el.querySelector('.p-nome').textContent = titulo;
+      q('anterior').disabled = !temAnt;
+      q('proxima').disabled = !temProx;
+      parar();
+      pos = 0;
+      estado = 'parado';
+      medir();
+      atualiza();
+    }
+
+    function medir() {
+      const rodava = estado === 'rolando';
+      if (rodava) pararAnim();
+      const h = palco.clientHeight;
+      const linhaY = Math.round(h * 0.22);
+      linha.style.top = linhaY + 'px';
+      faixa.style.top = '0px';
+      conteudo.style.paddingTop = (linhaY + 6) + 'px';
+      conteudo.style.fontSize = prefs.fontSize + 'px';
+      faixa.style.height = Math.min(h, linhaY + prefs.fontSize * 1.35 * 4 + 30) + 'px';
+      maxPos = texto.offsetHeight + 6 + prefs.fontSize * 0.4;
+      if (pos > maxPos) pos = maxPos;
+      aplica();
+      if (rodava) iniciarAnim();
+    }
+
+    function transf(p) {
+      return 'translate3d(0,' + (-p).toFixed(2) + 'px,0)' + (prefs.mirror ? ' scaleX(-1)' : '');
+    }
+    function aplica() {
+      conteudo.style.transform = transf(pos);
+    }
+
+    /* Rolagem feita pela placa de vídeo (Web Animations): o texto anda sozinho,
+       sem o JavaScript mexer a cada quadro. A posição é calculada pelo tempo. */
+    let anim = null, animPos0 = 0, animVel = 0;
+    const temAnimacao = typeof conteudo.animate === 'function';
+    function velAtual() { return VELOCIDADES[prefs.speedLevel - 1]; }
+    function iniciarAnim() {
+      pararAnim();
+      const restante = maxPos - pos;
+      if (restante <= 0.5) { chegouFim(); return; }
+      if (!temAnimacao) { ultimo = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(quadro); return; }
+      animPos0 = pos; animVel = velAtual();
+      anim = conteudo.animate([{ transform: transf(pos) }, { transform: transf(maxPos) }],
+        { duration: restante / animVel * 1000, easing: 'linear', fill: 'forwards' });
+      anim.onfinish = function () {
+        if (!anim) return;
+        const a = anim;
+        anim = null; pos = maxPos; aplica();
+        a.cancel(); // solta o "fill" da animação para o estilo valer de novo
+        chegouFim();
+      };
+    }
+    function pararAnim() {
+      cancelAnimationFrame(raf); raf = 0;
+      if (!anim) return;
+      const a = anim; anim = null;
+      const t = typeof a.currentTime === 'number' ? a.currentTime : 0;
+      pos = Math.min(maxPos, animPos0 + animVel * t / 1000);
+      a.onfinish = null;
+      aplica();
+      a.cancel();
+    }
+    function chegouFim() {
+      if (estado !== 'rolando') return;
+      estado = 'fim';
+      atualiza();
+      if (opts.aoFim) opts.aoFim();
+    }
+
+    function atualiza() {
+      const vel = el.querySelector('.p-vel');
+      vel.textContent = 'Velocidade ' + prefs.speedLevel + ' de 8';
+      const rolar = q('rolar');
+      if (rolar) {
+        const t = rolar.querySelector('.p-rolar-txt');
+        if (estado === 'rolando' || estado === 'contagem') t.textContent = '❚❚ Pausar';
+        else if (estado === 'fim') t.textContent = '↺ Do início';
+        else t.textContent = '▲ Rolar texto';
+      }
+      q('devagar').disabled = prefs.speedLevel <= 1;
+      q('rapido').disabled = prefs.speedLevel >= 8;
+      q('menor').disabled = prefs.fontSize <= FONTE_MIN;
+      q('maior').disabled = prefs.fontSize >= FONTE_MAX;
+      q('espelhar').classList.toggle('ativo', !!prefs.mirror);
+      el.classList.toggle('rodando', estado === 'rolando' || estado === 'contagem');
+    }
+
+    function quadro(t) {
+      if (estado !== 'rolando') return;
+      const dt = Math.min(0.5, Math.max(0, (t - ultimo) / 1000));
+      ultimo = t;
+      pos += VELOCIDADES[prefs.speedLevel - 1] * dt;
+      if (pos >= maxPos) {
+        pos = maxPos;
+        aplica();
+        chegouFim();
+        return;
+      }
+      aplica();
+      raf = requestAnimationFrame(quadro);
+    }
+
+    function comecarRolagem() {
+      estado = 'rolando';
+      atualiza();
+      iniciarAnim();
+    }
+
+    // contagem 3-2-1; ao terminar chama depois()
+    function contar(depois) {
+      parar();
+      if (estado === 'fim' || pos >= maxPos) { pos = 0; aplica(); }
+      estado = 'contagem';
+      atualiza();
+      let n = 3;
+      contagem.hidden = false;
+      contagem.textContent = n;
+      timerContagem = setInterval(function () {
+        n--;
+        if (n > 0) { contagem.textContent = n; return; }
+        clearInterval(timerContagem); timerContagem = 0;
+        contagem.hidden = true;
+        depois();
+      }, 1000);
+    }
+
+    function parar() {
+      pararAnim();
+      if (timerContagem) { clearInterval(timerContagem); timerContagem = 0; }
+      contagem.hidden = true;
+      if (estado === 'rolando' || estado === 'contagem') estado = 'parado';
+    }
+
+    function pausar() { parar(); atualiza(); }
+
+    function mudaFonte(d) {
+      const rodava = estado === 'rolando';
+      if (rodava) pararAnim();
+      const antigo = texto.offsetHeight || 1;
+      prefs.fontSize = Math.max(FONTE_MIN, Math.min(FONTE_MAX, prefs.fontSize + d));
+      conteudo.style.fontSize = prefs.fontSize + 'px';
+      pos = pos * (texto.offsetHeight / antigo);
+      if (rodava) estado = 'parado';
+      medir();
+      if (rodava) { estado = 'rolando'; iniciarAnim(); }
+      opts.salvarPrefs();
+      atualiza();
+    }
+
+    function clique(e) {
+      const b = e.target.closest('[data-p]');
+      if (!b || b.disabled) return;
+      const p = b.getAttribute('data-p');
+      if (p === 'sair') opts.aoSair();
+      else if (p === 'anterior') opts.aoAnterior();
+      else if (p === 'proxima') opts.aoProxima();
+      else if (p === 'devagar' || p === 'rapido') {
+        const rodava = estado === 'rolando';
+        if (rodava) pararAnim();
+        prefs.speedLevel = Math.max(1, Math.min(8, prefs.speedLevel + (p === 'rapido' ? 1 : -1)));
+        if (rodava) iniciarAnim();
+        opts.salvarPrefs(); atualiza();
+      }
+      else if (p === 'rolar') {
+        if (estado === 'rolando' || estado === 'contagem') pausar();
+        else contar(comecarRolagem);
+      }
+      else if (p === 'rec') { if (opts.aoRec) opts.aoRec(); }
+      else if (p === 'menor') mudaFonte(-FONTE_PASSO);
+      else if (p === 'maior') mudaFonte(FONTE_PASSO);
+      else if (p === 'copiar') opts.copiar(texto.innerText);
+      else if (p === 'espelhar') {
+        const rodava = estado === 'rolando';
+        if (rodava) pararAnim();
+        prefs.mirror = !prefs.mirror; opts.salvarPrefs(); aplica();
+        if (rodava) iniciarAnim();
+        atualiza();
+      }
+    }
+    el.addEventListener('click', clique);
+
+    // toque no texto: pausa; arrastar (parado) move o texto
+    let toqueY = null, moveu = false;
+    function inicioToque(e) {
+      toqueY = e.clientY; moveu = false;
+    }
+    function moveToque(e) {
+      if (toqueY === null) return;
+      const dy = e.clientY - toqueY;
+      if (!moveu && Math.abs(dy) < 8) return;
+      if (estado === 'rolando' || estado === 'contagem') return;
+      if (opts.travarArraste && opts.travarArraste()) return;
+      moveu = true;
+      pos = Math.max(0, Math.min(maxPos, pos - dy));
+      toqueY = e.clientY;
+      if (estado === 'fim' && pos < maxPos) estado = 'parado';
+      aplica(); atualiza();
+    }
+    function fimToque() {
+      if (toqueY === null) return;
+      toqueY = null;
+      if (moveu) return;
+      if (opts.aoTocarTexto) opts.aoTocarTexto();
+      else if (estado === 'rolando' || estado === 'contagem') pausar();
+    }
+    palco.addEventListener('pointerdown', inicioToque);
+    palco.addEventListener('pointermove', moveToque);
+    palco.addEventListener('pointerup', fimToque);
+    palco.addEventListener('pointercancel', function () { toqueY = null; });
+
+    let ro = null;
+    if ('ResizeObserver' in window) { ro = new ResizeObserver(medir); ro.observe(palco); }
+    else window.addEventListener('resize', medir);
+
+    setTexto(opts.text, opts.titulo, opts.temAnterior, opts.temProxima);
+
+    return {
+      setTexto: setTexto,
+      contar: contar,
+      comecarRolagem: comecarRolagem,
+      pausar: pausar,
+      inicio: function () { parar(); pos = 0; estado = 'parado'; aplica(); atualiza(); },
+      estado: function () { return estado; },
+      posicao: function () { return anim ? Math.min(maxPos, animPos0 + animVel * (anim.currentTime || 0) / 1000) : pos; },
+      elemento: el,
+      destruir: function () {
+        parar();
+        if (ro) ro.disconnect(); else window.removeEventListener('resize', medir);
+        el.removeEventListener('click', clique);
+        raiz.innerHTML = '';
+      }
+    };
+  }
+
+  window.Prompter = { montar: montar, VELOCIDADES: VELOCIDADES };
+})();
