@@ -1,5 +1,5 @@
 /* Deixa o app abrir sem internet. Troque a VERSAO a cada atualização. */
-const VERSAO = 'set-v11';
+const VERSAO = 'set-v4-restaurada';
 const ARQUIVOS = [
   './', './index.html', './app.css', './db.js', './parser.js', './prompter.js', './app.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'

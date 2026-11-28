@@ -10,7 +10,7 @@ App web para iPhone (PWA) para quem grava vídeos apresentando lugares: carrega 
 3. Abra pelo ícone. Toque em **Carregar roteiro** e cole o texto (ou escolha um `.txt`).
 
 ## Qualidade do vídeo
-Na tela Gravar, toque no selo ⚙ (canto de cima) para escolher resolução (720p, 1080p, 4K), taxa de bits (5 a 50 Mbps), formato (Automático ou H.264 High; HEVC foi retirado porque congelava a imagem) e se a imagem aparece durante a gravação. Atalhos: Máximo (4K · 30 · 50), Equilibrado (1080p · 30 · 30), Leve (720p · 30 · 8). Padrão: Máximo. Sempre 30 fps; cores e exposição ficam no automático do iPhone. Quando o iPhone permite, dá para escolher o modo de energia da câmera. O selo de fps mostra os quadros reais da câmera.
+Na tela Gravar, toque no selo ⚙ (canto de cima) para escolher resolução (720p, 1080p, 4K), quadros por segundo (30 ou 60) e taxa de bits (5 a 20 Mbps). Padrão: 1080p · 30 fps · 12 Mbps. Quando o iPhone permite, também dá para travar as cores (balanço de branco) e escolher o modo de energia da câmera. O selo de fps mostra os quadros reais da câmera.
 
 ## Formato do roteiro
 ```
@@ -29,4 +29,4 @@ Texto da fala (uma ou mais linhas, até o próximo marcador)
 ## Arquivos
 `index.html`, `app.css`, `app.js` (telas), `prompter.js` (teleprompter), `parser.js` (leitor do roteiro), `db.js` (armazenamento), `sw.js` (funciona sem internet), `manifest.webmanifest`, `icons/`.
 Sem build: são arquivos estáticos publicados pelo GitHub Pages (branch `main`, pasta raiz).
-Ao publicar mudanças, aumente `VERSAO` em `sw.js` e `VERSAO_APP` em `app.js` (aparece no rodapé do Início).
+Ao publicar mudanças, troque `VERSAO` em `sw.js`.
