@@ -13,6 +13,20 @@ O app não grava vídeo: grave com a câmera que preferir e use o app para ler e
 
 No tablet, o teleprompter ocupa a tela inteira e funciona na vertical ou na horizontal. A letra vai até 140 px (A+).
 
+## Controle remoto Bluetooth (ou teclado)
+No teleprompter, um controle pareado que funcione como teclado comanda o app:
+
+| Tecla | Ação |
+|---|---|
+| Espaço, Enter, Play/Pausa | rolar / pausar |
+| → ou Page Down | próxima fala |
+| ← ou Page Up | fala anterior |
+| ↑ / ↓ | mais rápido / mais devagar |
+| + / − | letra maior / menor |
+| Esc | sair |
+
+Cada tecla recebida aparece rapidamente na tela (inclusive as sem função), para descobrir o que o controle envia. Botões de volume não chegam ao Safari.
+
 ## Formato do roteiro
 ```
 # Nome do local

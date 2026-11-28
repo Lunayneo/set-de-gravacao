@@ -394,3 +394,43 @@ textarea { resize: vertical; line-height: 1.4; }
 .p-linha4 .p-btn { font-size: 16px; }
 .p-margem { font-size: 15px; font-weight: 800; color: var(--suave); text-align: center; min-width: 48px; }
 .p-linha4 .p-btn { white-space: nowrap; }
+
+/* ---------- Aparelho deitado (horizontal) ----------
+   Os 4 grupos de botões viram 2 linhas lado a lado:
+   [Sair ◀ fala ▶] [− Rolar +]
+   [A− A+ Copiar Espelhar] [Margem − % Margem +]
+   Assim o painel ocupa no máximo ~1/3 da altura e o texto ganha espaço. */
+@media (orientation: landscape) {
+  .p-controles {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 14px; row-gap: 6px;
+    padding: 6px calc(10px + var(--dir)) calc(6px + var(--inf)) calc(10px + var(--esq));
+  }
+  .p-btn { min-height: 46px; font-size: 16px; }
+  .p-mais { min-height: 46px; font-size: 30px; }
+  .p-rolar { min-height: 46px; flex-direction: row; gap: 10px; }
+  .p-rolar-txt { font-size: 18px; }
+  .p-linha2 { grid-template-columns: 64px 1fr 64px; gap: 8px; }
+  .p-linha1 { grid-template-columns: auto 48px 1fr 48px; }
+}
+/* celular deitado: tela baixa, botões no mínimo confortável (44 px) */
+@media (orientation: landscape) and (max-height: 500px) {
+  .p-controles { row-gap: 4px; padding-top: 4px; padding-bottom: calc(4px + var(--inf)); }
+  .p-btn, .p-mais, .p-rolar { min-height: 44px; }
+  .p-sub { font-size: 11px; }
+}
+/* tablet deitado: um pouco mais alto, ainda abaixo de 1/3 da tela */
+@media (orientation: landscape) and (min-height: 600px) {
+  .p-btn, .p-mais, .p-rolar { min-height: 54px; font-size: 18px; }
+  .p-mais { font-size: 32px; }
+  .p-rolar-txt { font-size: 20px; }
+}
+
+/* aviso da tecla do controle remoto */
+.p-tecla {
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 5;
+  background: rgba(31, 32, 36, .92); color: #fff; border: 2px solid var(--amarelo);
+  border-radius: 12px; padding: 6px 14px; font-size: 15px; font-weight: 800;
+  pointer-events: none; white-space: nowrap; transition: opacity .3s;
+}
+.p-tecla[hidden] { display: none; }

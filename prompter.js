@@ -33,6 +33,7 @@
           '<div class="p-conteudo"><div class="p-texto"></div></div>' +
           '<div class="p-linha"></div>' +
           '<div class="p-contagem" hidden></div>' +
+          '<div class="p-tecla" hidden></div>' +
         '</div>' +
         '<div class="p-controles">' +
           '<div class="p-linha1">' +
@@ -258,6 +259,7 @@
       const b = e.target.closest('[data-p]');
       if (!b || b.disabled) return;
       const p = b.getAttribute('data-p');
+      if (b.blur) b.blur();
       if (p === 'sair') opts.aoSair();
       else if (p === 'anterior') opts.aoAnterior();
       else if (p === 'proxima') opts.aoProxima();
@@ -287,6 +289,48 @@
       }
     }
     el.addEventListener('click', clique);
+
+    /* Controle remoto Bluetooth / teclado: o controle manda "teclas".
+       Cada tecla aperta o botão correspondente da tela. */
+    const TECLAS = {
+      ' ': 'rolar', 'Spacebar': 'rolar', 'Enter': 'rolar', 'MediaPlayPause': 'rolar', 'MediaPlay': 'rolar', 'MediaPause': 'rolar', 'k': 'rolar', 'K': 'rolar',
+      'ArrowRight': 'proxima', 'PageDown': 'proxima', 'MediaTrackNext': 'proxima',
+      'ArrowLeft': 'anterior', 'PageUp': 'anterior', 'MediaTrackPrevious': 'anterior',
+      'ArrowUp': 'rapido', 'ArrowDown': 'devagar',
+      '+': 'maior', '=': 'maior', '-': 'menor', '_': 'menor',
+      'Escape': 'sair', 'Esc': 'sair'
+    };
+    const NOMES_ACAO = {
+      rolar: 'rolar / pausar', proxima: 'próxima fala', anterior: 'fala anterior',
+      rapido: 'mais rápido', devagar: 'mais devagar', maior: 'letra maior', menor: 'letra menor', sair: 'sair'
+    };
+    const NOMES_TECLA = {
+      ' ': 'Espaço', 'Spacebar': 'Espaço', 'Enter': 'Enter', 'ArrowRight': '→', 'ArrowLeft': '←', 'ArrowUp': '↑', 'ArrowDown': '↓',
+      'PageDown': 'Page Down', 'PageUp': 'Page Up', 'Escape': 'Esc', 'MediaPlayPause': 'Play/Pausa'
+    };
+    const $tecla = el.querySelector('.p-tecla');
+    let timerTecla = 0;
+    function mostraTecla(txt) {
+      $tecla.textContent = txt;
+      $tecla.hidden = false;
+      clearTimeout(timerTecla);
+      timerTecla = setTimeout(function () { $tecla.hidden = true; }, 1800);
+    }
+    function tecla(e) {
+      const alvo = e.target;
+      if (alvo && (alvo.tagName === 'INPUT' || alvo.tagName === 'TEXTAREA')) return;
+      if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].indexOf(e.key) >= 0) return;
+      const acao = TECLAS[e.key];
+      const nome = NOMES_TECLA[e.key] || e.key || e.code || '?';
+      if (!acao) { mostraTecla('🎮 Tecla "' + nome + '" (sem função)'); return; }
+      e.preventDefault();
+      if (e.repeat && (acao === 'rolar' || acao === 'sair' || acao === 'proxima' || acao === 'anterior')) return; // segurar não repete
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      const b = q(acao);
+      mostraTecla('🎮 ' + nome + ' → ' + NOMES_ACAO[acao] + (b && b.disabled ? ' (indisponível)' : ''));
+      if (b && !b.disabled) b.click();
+    }
+    document.addEventListener('keydown', tecla);
 
     // toque no texto: pausa; arrastar (parado) move o texto
     let toqueY = null, moveu = false;
@@ -336,6 +380,8 @@
         parar();
         if (ro) ro.disconnect(); else window.removeEventListener('resize', medir);
         el.removeEventListener('click', clique);
+        document.removeEventListener('keydown', tecla);
+        clearTimeout(timerTecla);
         raiz.innerHTML = '';
       }
     };
