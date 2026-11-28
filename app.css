@@ -365,3 +365,12 @@ textarea { resize: vertical; line-height: 1.4; }
 .g-status { min-width: 0; }
 .g-tempo { min-width: 90px; }
 .g-qual { max-width: 40%; }
+/* relatório da gravação na prévia */
+.g-relatorio {
+  display: block; width: 100%; text-align: left; margin: 0 0 8px;
+  min-height: 44px; padding: 8px 12px; border-radius: 10px;
+  font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; touch-action: manipulation;
+  background: #10241a; color: #7fe6a2; border: 2px solid var(--verde);
+}
+.g-relatorio.ruim { background: #2a1210; color: #ff9b92; border-color: var(--rec); }
+.g-relatorio span { font-weight: 600; opacity: .8; font-size: 13px; }

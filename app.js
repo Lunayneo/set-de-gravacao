@@ -1,7 +1,7 @@
 /* Set de gravação — app principal (telas, rotas, dados). */
 (function () {
   'use strict';
-  const VERSAO_APP = 8; // aumente junto com VERSAO no sw.js
+  const VERSAO_APP = 9; // aumente junto com VERSAO no sw.js
 
   /* ---------- utilidades ---------- */
   function esc(s) {
@@ -46,7 +46,7 @@
       if (!('wakeLock' in navigator) || Tela.lock) return;
       navigator.wakeLock.request('screen').then(function (l) {
         Tela.lock = l;
-        l.addEventListener('release', function () { Tela.lock = null; });
+        l.addEventListener('release', function () { Tela.lock = null; window.dispatchEvent(new Event('tela-solta')); });
       }).catch(function () {});
     },
     soltar: function () {
@@ -619,6 +619,12 @@
         fpsFirme = pedidos[nivel][1];
         if (destruido) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
         stream = s;
+        s.getTracks().forEach(function (t) {
+          const nomeT = t.kind === 'video' ? 'câmera' : 'microfone';
+          t.addEventListener('mute', function () { marca(nomeT + ' pausou (o iPhone interrompeu)'); });
+          t.addEventListener('unmute', function () { marca(nomeT + ' voltou'); });
+          t.addEventListener('ended', function () { marca(nomeT + ' desligou'); });
+        });
         video.srcObject = s;
         const p = video.play(); if (p && p.catch) p.catch(function () {});
         const tr = s.getVideoTracks()[0];
@@ -645,9 +651,39 @@
       clearInterval(timerFps); timerFps = 0;
       $fps.hidden = true;
     }
+    /* relatório da gravação: anota o que aconteceu e em que segundo */
+    let eventos = [], fpsGrav = [], imagemParada = false, infoInicio = '';
+    function marca(msg) {
+      if (!gravando) return;
+      eventos.push({ t: (Date.now() - inicio) / 1000, msg: msg });
+    }
+    function aoSoltarTela() { marca('a tela pôde apagar (trava de tela acesa foi solta)'); }
+    window.addEventListener('tela-solta', aoSoltarTela);
+    function montarRelatorio(dur) {
+      const linhas = ['Relatório da gravação — Set de gravação v' + VERSAO_APP];
+      linhas.push('Configuração: ' + infoInicio);
+      linhas.push('Duração: ' + relogio(Math.round(dur)));
+      let problema = eventos.length > 0;
+      if (fpsGrav.length) {
+        const min = Math.min.apply(null, fpsGrav);
+        const med = fpsGrav.reduce(function (a, b) { return a + b; }, 0) / fpsGrav.length;
+        linhas.push('fps da câmera durante a gravação: mínimo ' + Math.round(min) + ', média ' + Math.round(med));
+        if (min < 20) problema = true;
+      } else linhas.push('fps da câmera: não medido (imagem escondida durante a gravação)');
+      if (eventos.length) {
+        linhas.push('Acontecimentos:');
+        eventos.forEach(function (e) { linhas.push('  ' + relogio(Math.floor(e.t)) + ' — ' + e.msg); });
+      } else linhas.push('Acontecimentos: nenhum (câmera, microfone e tela ficaram normais).');
+      let curto;
+      if (eventos.length) curto = '⚠ ' + relogio(Math.floor(eventos[0].t)) + ' — ' + eventos[0].msg + (eventos.length > 1 ? ' (+' + (eventos.length - 1) + ')' : '');
+      else if (problema) curto = '⚠ A câmera entregou poucos quadros (mínimo ' + Math.round(Math.min.apply(null, fpsGrav)) + ' fps)';
+      else curto = '✔ O app não viu nenhum problema durante a gravação';
+      return { texto: linhas.join('\n'), curto: curto, problema: problema };
+    }
+
     function ajustarFps() {
       pararFps();
-      if (qualidade().mostrarFps !== 'sim' || !('requestVideoFrameCallback' in HTMLVideoElement.prototype)) return;
+      if (!('requestVideoFrameCallback' in HTMLVideoElement.prototype)) return;
       const g = geracaoFps;
       quadros = 0; t0Fps = performance.now(); baixos = 0;
       const cbFps = function () { if (destruido || g !== geracaoFps) return; quadros++; video.requestVideoFrameCallback(cbFps); };
@@ -658,6 +694,12 @@
         quadros = 0; t0Fps = agora;
         // sem câmera, ou imagem escondida durante a gravação: não dá para medir
         if (!stream || (gravando && qualidade().ocultar === 'sim')) { $fps.hidden = true; return; }
+        if (gravando) {
+          fpsGrav.push(fps);
+          if (fps < 10 && !imagemParada) { imagemParada = true; marca('imagem quase parada (' + Math.round(fps) + ' fps)'); }
+          else if (fps >= 20 && imagemParada) { imagemParada = false; marca('imagem voltou (' + Math.round(fps) + ' fps)'); }
+        }
+        if (qualidade().mostrarFps !== 'sim') { $fps.hidden = true; return; }
         const alvo = qualidade().fps;
         $fps.hidden = false;
         $fps.className = 'g-fps ' + (fps >= alvo - 2 ? 'bom' : fps >= alvo * 0.8 ? 'medio' : 'ruim');
@@ -798,6 +840,7 @@
       rec.onstop = aoParar;
       rec.onerror = function (ev) {
         const n = ev && ev.error && ev.error.name;
+        marca('erro do gravador' + (n ? ' (' + n + ')' : ''));
         aviso('Erro na gravação' + (n ? ' (' + n + ')' : ''));
         if (qualidade().codec !== 'auto') mostrarErro('<b>A gravação falhou com o formato escolhido.</b>\n\nToque no ⚙ e escolha <b>Formato do arquivo: Automático</b>.');
       };
@@ -808,6 +851,12 @@
       }
       gravando = true;
       inicio = Date.now();
+      eventos = []; fpsGrav = []; imagemParada = false;
+      const mic = stream.getAudioTracks()[0];
+      infoInicio = rotuloQualidade() + (qualidade().ocultar === 'sim' ? ' · imagem escondida' : '') +
+        ' · tela acesa: ' + (Tela.lock ? 'sim' : ('wakeLock' in navigator ? 'NÃO' : 'sem suporte')) +
+        ' · microfone: ' + (mic ? (mic.label || 'sim') : 'nenhum') +
+        (ajustes ? ' · câmera ' + (ajustes.width || '?') + '×' + (ajustes.height || '?') : '');
       el.classList.add('gravando');
       $rec.setAttribute('aria-label', 'Parar gravação');
       tick();
@@ -836,7 +885,8 @@
       if (!blob.size) { aviso('A gravação ficou vazia. Tente de novo.'); return; }
       f.attempts++;
       salvarLocal(l);
-      mostrarPrevia(blob, mime, f.attempts, Math.max(1, (Date.now() - inicio) / 1000));
+      const durG = Math.max(1, (Date.now() - inicio) / 1000);
+      mostrarPrevia(blob, mime, f.attempts, durG, montarRelatorio(durG));
     }
 
     function tocarTexto() {
@@ -848,7 +898,7 @@
       else if (est === 'rolando') pr.pausar();
     }
 
-    function mostrarPrevia(blob, mime, n, dur) {
+    function mostrarPrevia(blob, mime, n, dur, rel) {
       const base = mime.split(';')[0] || 'video/mp4';
       const nome = nomeArquivo(l.name + ' - ' + f.label + ' - tentativa ' + n) + '.' + extensao(base);
       const arquivo = new File([blob], nome, { type: base });
@@ -859,6 +909,7 @@
       previa.innerHTML =
         '<div class="g-previa-cab"><b>Tentativa ' + n + '</b> · ' + esc(f.label) + ' <span class="mini">(' + relogio(Math.round(dur)) + ')</span></div>' +
         '<div class="g-previa-info mini"></div>' +
+        '<button class="g-relatorio ' + (rel.problema ? 'ruim' : 'ok') + '" data-g="relatorio">' + esc(rel.curto) + ' <span>· copiar relatório</span></button>' +
         '<video class="g-previa-video" src="' + urlPrevia + '" controls playsinline></video>' +
         '<div class="g-previa-botoes">' +
           '<button class="btn amarelo" data-g="salvar">⬇ Salvar no Fotos</button>' +
@@ -914,6 +965,10 @@
         const b = e.target.closest('[data-g]');
         if (!b) return;
         const g = b.getAttribute('data-g');
+        if (g === 'relatorio') {
+          copiarTexto(rel.texto + '\nArquivo: ' + previa.querySelector('.g-previa-info').textContent);
+          return;
+        }
         if (g === 'salvar') {
           if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
             navigator.share({ files: [arquivo] }).then(function () {
@@ -949,7 +1004,7 @@
     function visivel() {
       if (destruido) return;
       if (document.visibilityState === 'hidden') {
-        if (gravando) pararGravacao();
+        if (gravando) { marca('o app saiu da tela (bloqueio, notificação ou troca de app)'); pararGravacao(); }
       } else if (!stream || stream.getVideoTracks()[0].readyState === 'ended') ligarCamera();
       else { const p = video.play(); if (p && p.catch) p.catch(function () {}); }
     }
@@ -962,6 +1017,7 @@
       document.removeEventListener('visibilitychange', visivel);
       clearInterval(timer);
       pararFps();
+      window.removeEventListener('tela-solta', aoSoltarTela);
       fecharPainel();
       if (rec) { rec.onstop = null; try { if (rec.state !== 'inactive') rec.stop(); } catch (e) { /* nada */ } rec = null; }
       gravando = false;
