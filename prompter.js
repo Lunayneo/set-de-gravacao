@@ -291,15 +291,20 @@
     el.addEventListener('click', clique);
 
     /* Controle remoto Bluetooth / teclado: o controle manda "teclas".
-       Cada tecla aperta o botão correspondente da tela. */
+       Cada tecla aperta o botão correspondente da tela.
+       Tecla desconhecida: o app mostra botões para "aprender" o que ela faz (fica guardado). */
     const TECLAS = {
       ' ': 'rolar', 'Spacebar': 'rolar', 'Enter': 'rolar', 'MediaPlayPause': 'rolar', 'MediaPlay': 'rolar', 'MediaPause': 'rolar', 'k': 'rolar', 'K': 'rolar',
+      // nomes comuns do botão OK/centro de controles remotos
+      'Select': 'rolar', 'Accept': 'rolar', 'OK': 'rolar', 'Ok': 'rolar', 'MediaSelect': 'rolar', 'Execute': 'rolar', 'Return': 'rolar',
       'ArrowRight': 'proxima', 'PageDown': 'proxima', 'MediaTrackNext': 'proxima',
       'ArrowLeft': 'anterior', 'PageUp': 'anterior', 'MediaTrackPrevious': 'anterior',
       'ArrowUp': 'rapido', 'ArrowDown': 'devagar',
       '+': 'maior', '=': 'maior', '-': 'menor', '_': 'menor',
       'Escape': 'sair', 'Esc': 'sair'
     };
+    const TECLAS_CODIGO = { 'NumpadEnter': 'rolar', 'Enter': 'rolar', 'Space': 'rolar' };
+    const TECLAS_NUMERO = { 13: 'rolar', 32: 'rolar', 23: 'rolar', 66: 'rolar' };
     const NOMES_ACAO = {
       rolar: 'rolar / pausar', proxima: 'próxima fala', anterior: 'fala anterior',
       rapido: 'mais rápido', devagar: 'mais devagar', maior: 'letra maior', menor: 'letra menor', sair: 'sair'
@@ -308,6 +313,22 @@
       ' ': 'Espaço', 'Spacebar': 'Espaço', 'Enter': 'Enter', 'ArrowRight': '→', 'ArrowLeft': '←', 'ArrowUp': '↑', 'ArrowDown': '↓',
       'PageDown': 'Page Down', 'PageUp': 'Page Up', 'Escape': 'Esc', 'MediaPlayPause': 'Play/Pausa'
     };
+    function idTecla(e) {
+      if (e.key && e.key !== 'Unidentified' && e.key !== 'Dead') return 'k:' + e.key;
+      if (e.code) return 'c:' + e.code;
+      return 'n:' + (e.keyCode || e.which || 0);
+    }
+    function nomeTecla(e) {
+      if (NOMES_TECLA[e.key]) return NOMES_TECLA[e.key];
+      if (e.key && e.key !== 'Unidentified' && e.key !== 'Dead') return e.key;
+      if (e.code) return e.code;
+      return 'código ' + (e.keyCode || e.which || '?');
+    }
+    function acaoDaTecla(e) {
+      const aprendidas = prefs.teclas || {};
+      return aprendidas[idTecla(e)] || TECLAS[e.key] || TECLAS_CODIGO[e.code] || TECLAS_NUMERO[e.keyCode || e.which] || null;
+    }
+
     const $tecla = el.querySelector('.p-tecla');
     let timerTecla = 0;
     function mostraTecla(txt) {
@@ -316,16 +337,58 @@
       clearTimeout(timerTecla);
       timerTecla = setTimeout(function () { $tecla.hidden = true; }, 1800);
     }
+
+    // painel para "aprender" uma tecla nova
+    palco.insertAdjacentHTML('beforeend',
+      '<div class="p-aprender" hidden>' +
+        '<div class="p-aprender-txt"></div>' +
+        '<div class="p-aprender-bts">' +
+          '<button class="p-btn" data-aprender="rolar">▶ Rolar/Pausar</button>' +
+          '<button class="p-btn" data-aprender="proxima">Próxima fala</button>' +
+          '<button class="p-btn" data-aprender="anterior">Fala anterior</button>' +
+          '<button class="p-btn" data-aprender="">Fechar</button>' +
+        '</div>' +
+      '</div>');
+    const $aprender = palco.querySelector('.p-aprender');
+    let teclaPendente = null, timerAprender = 0;
+    function oferecerAprender(e) {
+      teclaPendente = { id: idTecla(e), nome: nomeTecla(e) };
+      $aprender.querySelector('.p-aprender-txt').textContent = '🎮 O controle mandou "' + teclaPendente.nome + '". Usar esse botão para:';
+      $aprender.hidden = false;
+      $tecla.hidden = true;
+      clearTimeout(timerAprender);
+      timerAprender = setTimeout(fecharAprender, 10000);
+    }
+    function fecharAprender() { $aprender.hidden = true; teclaPendente = null; clearTimeout(timerAprender); }
+    $aprender.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    $aprender.addEventListener('pointerup', function (e) { e.stopPropagation(); });
+    $aprender.addEventListener('click', function (e) {
+      const b = e.target.closest('[data-aprender]');
+      if (!b) return;
+      e.stopPropagation();
+      const acao = b.getAttribute('data-aprender');
+      if (acao && teclaPendente) {
+        prefs.teclas = Object.assign({}, prefs.teclas || {});
+        prefs.teclas[teclaPendente.id] = acao;
+        opts.salvarPrefs();
+        const nome = teclaPendente.nome;
+        fecharAprender();
+        mostraTecla('✔ "' + nome + '" agora faz: ' + NOMES_ACAO[acao]);
+      } else fecharAprender();
+    });
+
     function tecla(e) {
       const alvo = e.target;
       if (alvo && (alvo.tagName === 'INPUT' || alvo.tagName === 'TEXTAREA')) return;
-      if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].indexOf(e.key) >= 0) return;
-      const acao = TECLAS[e.key];
-      const nome = NOMES_TECLA[e.key] || e.key || e.code || '?';
-      if (!acao) { mostraTecla('🎮 Tecla "' + nome + '" (sem função)'); return; }
+      if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Tab'].indexOf(e.key) >= 0) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return; // atalhos do sistema (⌘R etc.) ficam livres
+      const acao = acaoDaTecla(e);
+      const nome = nomeTecla(e);
       e.preventDefault();
+      if (!acao) { if (!e.repeat) oferecerAprender(e); return; }
       if (e.repeat && (acao === 'rolar' || acao === 'sair' || acao === 'proxima' || acao === 'anterior')) return; // segurar não repete
       if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      if (!$aprender.hidden) fecharAprender();
       const b = q(acao);
       mostraTecla('🎮 ' + nome + ' → ' + NOMES_ACAO[acao] + (b && b.disabled ? ' (indisponível)' : ''));
       if (b && !b.disabled) b.click();
@@ -382,6 +445,7 @@
         el.removeEventListener('click', clique);
         document.removeEventListener('keydown', tecla);
         clearTimeout(timerTecla);
+        clearTimeout(timerAprender);
         raiz.innerHTML = '';
       }
     };

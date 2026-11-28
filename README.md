@@ -25,7 +25,7 @@ No teleprompter, um controle pareado que funcione como teclado comanda o app:
 | + / − | letra maior / menor |
 | Esc | sair |
 
-Cada tecla recebida aparece rapidamente na tela (inclusive as sem função), para descobrir o que o controle envia. Botões de volume não chegam ao Safari.
+Cada tecla recebida aparece rapidamente na tela. O botão OK/centro do controle também rola/pausa (nomes comuns: Select, OK, Enter). Se chegar uma tecla desconhecida, o app mostra botões para escolher o que ela faz (Rolar/Pausar, Próxima, Anterior), e a escolha fica guardada. Botões de volume não chegam ao Safari.
 
 ## Formato do roteiro
 ```

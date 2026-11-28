@@ -434,3 +434,16 @@ textarea { resize: vertical; line-height: 1.4; }
   pointer-events: none; white-space: nowrap; transition: opacity .3s;
 }
 .p-tecla[hidden] { display: none; }
+
+/* painel para o app aprender um botão novo do controle remoto */
+.p-aprender {
+  position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 6;
+  background: rgba(20, 21, 24, .96); border: 2px solid var(--amarelo); border-radius: 14px;
+  padding: 12px; max-width: 640px; margin: 0 auto;
+}
+.p-aprender[hidden] { display: none; }
+.p-aprender-txt { font-size: 16px; font-weight: 800; margin-bottom: 10px; }
+.p-aprender-bts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.p-aprender-bts .p-btn { font-size: 16px; }
+.p-aprender-bts .p-btn[data-aprender="rolar"] { background: var(--rec); border-color: var(--rec); }
+@media (min-width: 600px) { .p-aprender-bts { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

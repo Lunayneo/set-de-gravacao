@@ -1,7 +1,7 @@
 /* Set de gravação — app principal (telas, rotas, dados). */
 (function () {
   'use strict';
-  const VERSAO_APP = '15'; // planner + teleprompter, sem câmera
+  const VERSAO_APP = '16'; // planner + teleprompter, sem câmera
   const TAG_VERSAO = '<span class="tag-versao">v' + VERSAO_APP + '</span>';
 
   /* ---------- utilidades ---------- */
