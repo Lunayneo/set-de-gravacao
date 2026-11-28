@@ -1,7 +1,7 @@
 /* Set de gravação — app principal (telas, rotas, dados). */
 (function () {
   'use strict';
-  const VERSAO_APP = 9; // aumente junto com VERSAO no sw.js
+  const VERSAO_APP = 10; // aumente junto com VERSAO no sw.js
 
   /* ---------- utilidades ---------- */
   function esc(s) {
@@ -441,7 +441,7 @@
       res: RESOLUCOES[v.res] ? v.res : '1080',
       fps: 30, // fixo em 30 fps
       mbps: TAXAS.indexOf(v.mbps) >= 0 ? v.mbps : 12,
-      codec: v.codec === 'high' || v.codec === 'hevc' ? v.codec : 'auto',
+      codec: v.codec === 'high' ? 'high' : 'auto', // HEVC removido: congelava a imagem no meio da gravação
       ocultar: v.ocultar === 'sim' ? 'sim' : 'nao',
       mostrarFps: v.mostrarFps === 'nao' ? 'nao' : 'sim',
       eco: v.eco === 'qualidade' || v.eco === 'economia' ? v.eco : 'auto'
@@ -449,16 +449,15 @@
   }
   function rotuloQualidade() {
     const q = qualidade();
-    return NOMES_RES[q.res] + ' · ' + q.fps + ' fps · ' + q.mbps + ' Mbps' + (q.codec === 'high' ? ' · High' : q.codec === 'hevc' ? ' · HEVC' : '');
+    return NOMES_RES[q.res] + ' · ' + q.fps + ' fps · ' + q.mbps + ' Mbps' + (q.codec === 'high' ? ' · High' : '');
   }
   function rotuloCurto() {
     const q = qualidade();
-    return NOMES_RES[q.res] + ' · ' + q.mbps + 'M' + (q.codec === 'high' ? ' · High' : q.codec === 'hevc' ? ' · HEVC' : '');
+    return NOMES_RES[q.res] + ' · ' + q.mbps + 'M' + (q.codec === 'high' ? ' · High' : '');
   }
   function decimal(n, c) { return n.toFixed(c).replace('.', ','); }
   const CODECS = {
-    high: ['video/mp4;codecs=avc1.640033,mp4a.40.2', 'video/mp4;codecs=avc1.640028,mp4a.40.2'],
-    hevc: ['video/mp4;codecs=hvc1.1.6.L153.B0,mp4a.40.2', 'video/mp4;codecs=hvc1,mp4a.40.2', 'video/mp4;codecs=hev1.1.6.L153.B0,mp4a.40.2']
+    high: ['video/mp4;codecs=avc1.640033,mp4a.40.2', 'video/mp4;codecs=avc1.640028,mp4a.40.2']
   };
   function codecSuportado(c) {
     if (!window.MediaRecorder || !MediaRecorder.isTypeSupported || !CODECS[c]) return false;
@@ -735,9 +734,8 @@
           grupo('Qualidade da imagem (taxa de bits)', 'mbps', TAXAS.map(function (t) { return [t, t + ' Mbps']; })) +
           '<p class="mini">Cerca de <b>' + mbMin + ' MB por minuto</b> de vídeo. Mais Mbps = menos borrão, arquivo maior.</p>' +
           grupo('Formato do arquivo', 'codec', [['auto', 'Automático']].concat(
-            codecSuportado('high') ? [['high', 'H.264 High']] : [],
-            codecSuportado('hevc') ? [['hevc', 'HEVC (teste)']] : [])) +
-          '<p class="mini"><b>H.264 High</b> e <b>HEVC</b> guardam mais detalhe com os mesmos Mbps. Se a gravação falhar, volte para Automático.</p>' +
+            codecSuportado('high') ? [['high', 'H.264 High']] : [])) +
+          '<p class="mini"><b>H.264 High</b> guarda mais detalhe com os mesmos Mbps. Se a imagem congelar, volte para Automático. (HEVC foi retirado: congelava a imagem no meio da gravação.)</p>' +
           grupo('Mostrar fps ao vivo', 'mostrarFps', [['sim', 'Mostrar'], ['nao', 'Esconder']]) +
           grupo('Imagem durante a gravação', 'ocultar', [['nao', 'Mostrar'], ['sim', 'Esconder (mais leve)']]) +
           '<p class="mini"><b>Esconder</b>: enquanto grava, a tela mostra só o texto. O iPhone não precisa desenhar a imagem da câmera e sobra força para gravar. Ajuste o enquadramento antes de tocar no REC.</p>' +
